@@ -8,6 +8,7 @@ import { GroupOrder } from "@/components/join/group-order";
 import { JoinShell } from "@/components/join/join-shell";
 import { findInvitation } from "@/server/commerce";
 import { getDb } from "@/server/db/client";
+import { withoutQueryValues } from "@/server/errors";
 import { sessionUser } from "@/server/identity/auth";
 import { findProfile } from "@/server/identity/profiles";
 
@@ -24,7 +25,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   const { code } = await params;
   const db = getDb();
   const user = await sessionUser(await headers());
-  const profile = user && (await findProfile(db, user.id));
+  const profile = user && (await withoutQueryValues(findProfile(db, user.id)));
 
   if (profile) {
     const facts = profileFacts(profile);
@@ -37,7 +38,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
     );
   }
 
-  const invitation = await findInvitation({ db, now: () => new Date() }, code);
+  const invitation = await withoutQueryValues(findInvitation({ db, now: () => new Date() }, code));
   return (
     <JoinShell code={code} profile={null}>
       {invitation ? (

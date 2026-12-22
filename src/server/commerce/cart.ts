@@ -95,12 +95,12 @@ export async function bumpCart(tx: DbExecutor, userId: string, now: Date): Promi
 }
 
 /** Changes with every edit, so it tells whether a cart is still the one a question was about. */
-export async function cartVersion(db: DbExecutor, userId: string): Promise<number | null> {
+export async function cartVersion(db: DbExecutor, userId: string): Promise<number> {
   const [cart] = await db
     .select({ version: carts.version })
     .from(carts)
     .where(eq(carts.userId, userId));
-  return cart?.version ?? null;
+  return cart?.version ?? 0;
 }
 
 export function lineTotalPaise({ dish, quantity }: CartLine): number {

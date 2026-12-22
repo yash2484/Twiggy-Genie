@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { hasToolCall, isStepCount, type SystemModelMessage, streamText, tool } from "ai";
+import {
+  APICallError,
+  hasToolCall,
+  isStepCount,
+  RetryError,
+  type SystemModelMessage,
+  streamText,
+  tool,
+} from "ai";
 import { z } from "zod";
 import type { SuggestedDish, TurnMetrics } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
@@ -29,8 +37,8 @@ import { listNotes, saveNote, usualDishes } from "./memory";
 import { issueView, refusalView, resultView } from "./model-view";
 import type { GenieModel } from "./models";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
-import { closeTurn, type OpenTurn, reserveModelTurn } from "./store";
-import type { Toolbox, ToolRefusal, ToolResult } from "./toolbox";
+import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
+import type { CallOptions, Toolbox, ToolRefusal, ToolResult } from "./toolbox";
 import type { weatherIn } from "./weather";
 
 export interface TurnDeps {
@@ -61,12 +69,18 @@ const MAX_CARDS = 5;
 /** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
 const ASKS_TO_CANCEL =
   /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
-/** "Don't cancel it" and "cancel mat karo" ask for the opposite. */
+/** "Don't cancel it", "don't want it cancelled" and "cancel mat karo" ask for the opposite. */
 const ASKS_NOT_TO_CANCEL =
-  /(?<!\p{L})(do not|don['’]?t|never|not)( \p{L}+)? cancel\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
+  /(?<!\p{L})(do not|don['’]?t|never(?! mind)|not)(( (ever|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
 
 export function asksToCancel(text: string): boolean {
   return ASKS_TO_CANCEL.test(text.replace(ASKS_NOT_TO_CANCEL, " "));
+}
+
+/** The provider refused the call before running the model, so nothing was billed. */
+function wasTurnedAway(error: unknown): boolean {
+  const last = RetryError.isInstance(error) ? error.lastError : error;
+  return APICallError.isInstance(last) && last.statusCode !== 200;
 }
 
 /** The commands Genie's model may give. What it is refused matters more than what it gets. */
@@ -127,7 +141,7 @@ class Turn {
   #offerRequested = false;
   #clarification: { question: string; options: string[] } | null = null;
   /** The last edit that only the user can allow. A later edit that works makes it moot. */
-  #blocked: { kind: "over_budget" | "replace_cart"; edit: CartEdit; ask: string } | null = null;
+  #blocked: (Extract<Question, { edit: CartEdit }> & { ask: string }) | null = null;
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -174,19 +188,20 @@ class Turn {
 
   async #carryOut(question: Exclude<OpenQuestion, { kind: "clarify" }>): Promise<Question | null> {
     if (question.kind === "place_order") return this.#place(question.confirmationId);
-    // The yes was about the ticket they saw. If it has changed, try again without the permission,
-    // and Genie asks again with the new amounts if it is still needed.
-    const unchanged = (await cartVersion(this.deps.db, this.turn.userId)) === question.cartVersion;
-    const permission =
-      question.kind === "over_budget" ? { allow_over_budget: true } : { replace_cart: true };
-    const edit: CartEdit = unchanged ? { ...question.edit, ...permission } : question.edit;
-    const result = await this.#use("add_to_cart", edit);
+    const { allow_over_budget, replace_cart, ...bare } = question.edit;
+    const allowed =
+      question.kind === "over_budget"
+        ? { ...question.edit, allow_over_budget: true }
+        : { ...question.edit, replace_cart: true };
+    // The yes was about the ticket they saw. If it has changed, try again without any permission,
+    // and Genie asks again with the new amounts if one is still needed.
+    const version = await this.#cartVersion();
+    const result = await this.#edit(version === question.cartVersion ? allowed : bare, version);
     if (result.ok) {
       this.reply.say(result.output.change);
       return this.#askToPlace();
     }
     // Lifting one block can reveal the next: a fresh ticket can still be over budget.
-    this.#noteBlock(edit, result.refusal);
     if (this.#blocked) return this.#askToLift();
     this.reply.say(result.refusal.message);
     return null;
@@ -252,20 +267,34 @@ class Turn {
 
   async #askToLift(): Promise<Question | null> {
     if (!this.#blocked) return null;
-    const { kind, edit, ask } = this.#blocked;
+    const { ask, ...question } = this.#blocked;
     this.reply.say(ask);
     this.reply.data("choices", { options: [this.#lines.yes.goAhead, this.#lines.no] });
-    return { kind, edit, cartVersion: await cartVersion(this.deps.db, this.turn.userId) };
+    return question;
   }
 
-  #noteBlock(edit: CartEdit, { code, details }: ToolRefusal): void {
+  #cartVersion(): Promise<number> {
+    return cartVersion(this.deps.db, this.turn.userId);
+  }
+
+  /**
+   * Edits the ticket as it was at this version. Any permission in the edit is about that ticket, so
+   * the service ignores it if the ticket changes first.
+   */
+  async #edit(edit: CartEdit, version: number): Promise<ToolResult<"add_to_cart">> {
+    const result = await this.#use("add_to_cart", edit, { cartVersion: version });
+    if (!result.ok) this.#noteBlock(edit, version, result.refusal);
+    return result;
+  }
+
+  #noteBlock(edit: CartEdit, version: number, { code, details }: ToolRefusal): void {
     if (code === "BUDGET_EXCEEDED") {
       const ask = this.#lines.askOverBudget(overBudgetDetails.parse(details));
-      this.#blocked = { kind: "over_budget", edit, ask };
+      this.#blocked = { kind: "over_budget", edit, cartVersion: version, ask };
     } else if (code === "DIFFERENT_RESTAURANT") {
       const to = differentRestaurantDetails.parse(details);
       const ask = this.#lines.askReplaceCart(to.cart_restaurant_name, to.requested_restaurant_name);
-      this.#blocked = { kind: "replace_cart", edit, ask };
+      this.#blocked = { kind: "replace_cart", edit, cartVersion: version, ask };
     }
   }
 
@@ -305,6 +334,7 @@ class Turn {
     const messages = history.map(({ role, text }) => ({ role, content: text }));
 
     let answered = false;
+    let free = true;
     for (const candidate of models) {
       try {
         await this.#generate(candidate, situation, messages);
@@ -313,12 +343,16 @@ class Turn {
       } catch (error) {
         if (this.deps.signal?.aborted) return null;
         logUnexpected(`Genie model ${candidate.id}`, error);
+        free &&= wasTurnedAway(error);
         // Once something reached the user or the ticket, another model must not start over.
         if (this.reply.parts.length > 0) break;
       }
     }
     this.reply.endText();
-    if (!answered && this.reply.parts.length === 0) return this.#stepAside("unavailable");
+    if (!answered && this.reply.parts.length === 0) {
+      if (free) await releaseModelTurn(db, this.turn);
+      return this.#stepAside("unavailable");
+    }
     return this.#wrapUp(answered);
   }
 
@@ -416,10 +450,10 @@ class Turn {
         inputSchema: modelCartEdit,
         execute: (input) =>
           this.#inOrder(async () => {
-            const result = await this.#use("add_to_cart", input);
-            if (result.ok) return resultView("add_to_cart", result.output);
-            this.#noteBlock(input, result.refusal);
-            return refusalView(result.refusal);
+            const result = await this.#edit(input, await this.#cartVersion());
+            return result.ok
+              ? resultView("add_to_cart", result.output)
+              : refusalView(result.refusal);
           }),
       }),
       track_order: tool({
@@ -515,12 +549,16 @@ class Turn {
   }
 
   /** Every tool call the user should know about goes through here, so the trace has no gaps. */
-  async #use<T extends ToolName>(name: T, input: ToolInput<T>): Promise<ToolResult<T>> {
+  async #use<T extends ToolName>(
+    name: T,
+    input: ToolInput<T>,
+    options?: CallOptions,
+  ): Promise<ToolResult<T>> {
     const done = this.reply.step({ tool: name, label: describeCall(name, input) });
     this.#usage.calls += 1;
     let result: ToolResult<T>;
     try {
-      result = await this.deps.toolbox.call(name, input);
+      result = await this.deps.toolbox.call(name, input, options);
     } catch (error) {
       done({ status: "refused", outcome: "no answer", code: "INTERNAL" });
       throw error;

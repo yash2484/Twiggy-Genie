@@ -16,34 +16,32 @@ export const LABELLED_ALLERGENS = [
 export const ALLERGENS = [...LABELLED_ALLERGENS, "fish"] as const;
 export type Allergen = (typeof ALLERGENS)[number];
 
-/** People name foods, not labels. One word can cover several labels, and we take the wider set. */
-const ALLERGEN_ALIASES: Record<string, readonly Allergen[]> = {
-  milk: ["dairy"],
-  lactose: ["dairy"],
-  cheese: ["dairy"],
-  paneer: ["dairy"],
-  butter: ["dairy"],
-  ghee: ["dairy"],
-  curd: ["dairy"],
-  wheat: ["gluten"],
-  maida: ["gluten"],
-  soya: ["soy"],
-  soybean: ["soy"],
-  groundnut: ["peanut"],
-  peanut_butter: ["peanut"],
-  nut: ["peanut", "tree_nut"],
-  treenut: ["tree_nut"],
-  cashew: ["tree_nut"],
-  almond: ["tree_nut"],
-  walnut: ["tree_nut"],
-  pistachio: ["tree_nut"],
-  prawn: ["shellfish"],
-  shrimp: ["shellfish"],
-  crab: ["shellfish"],
-  lobster: ["shellfish"],
-  crustacean: ["shellfish"],
-  seafood: ["shellfish", "fish"],
+/**
+ * People name foods, not labels. Names of two words are joined here, so "pine nut" is "pinenut".
+ */
+const FOODS: Record<Allergen, string> = {
+  dairy:
+    "milk lactose casein whey cheese paneer butter ghee makhan curd dahi yogurt yoghurt cream icecream malai khoya khoa mawa lassi buttermilk chaas doodh",
+  gluten: "wheat maida atta suji sooji rava semolina barley rye seitan bread",
+  soy: "soya soybean soyabean tofu tempeh edamame miso",
+  peanut: "groundnut peanutbutter moongphali mungfali singdana",
+  tree_nut:
+    "treenut cashew cashewnut almond walnut pistachio pista hazelnut pecan macadamia pinenut brazilnut chestnut kaju badam akhrot dryfruit",
+  egg: "anda mayonnaise mayo albumen",
+  shellfish:
+    "prawn shrimp crab lobster crayfish crustacean mollusc mollusk squid calamari octopus scallop clam mussel oyster jhinga",
+  fish: "salmon tuna sardine anchovy cod mackerel trout tilapia basa pomfret rohu hilsa surmai machli",
 };
+
+/** A map, because a plain object also answers to words like "constructor". */
+const ALLERGEN_ALIASES = new Map<string, readonly Allergen[]>([
+  ...ALLERGENS.flatMap((allergen) =>
+    FOODS[allergen].split(" ").map((food) => [food, [allergen]] as const),
+  ),
+  // One word can cover several labels, and we take the wider set.
+  ["nut", ["peanut", "tree_nut"]],
+  ["seafood", ["shellfish", "fish"]],
+]);
 
 export interface ParsedAllergens {
   /** Allergens we can enforce against dish data. */
@@ -82,11 +80,12 @@ function read(phrase: string): { found: Allergen[]; complete: boolean } {
 }
 
 function resolve(key: string): readonly Allergen[] | null {
-  for (const candidate of [key, key.replace(/s$/, ""), key.replace(/_/g, "").replace(/s$/, "")]) {
+  const joined = key.replace(/_/g, "");
+  const singular = [/s$/, /es$/].map((ending) => joined.replace(ending, ""));
+  for (const candidate of [key, joined, ...singular, joined.replace(/ies$/, "y")]) {
     const label = ALLERGENS.find((allergen) => allergen === candidate);
-    if (label) return [label];
-    const alias = ALLERGEN_ALIASES[candidate];
-    if (alias) return alias;
+    const known = label ? [label] : ALLERGEN_ALIASES.get(candidate);
+    if (known) return known;
   }
   return null;
 }

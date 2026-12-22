@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { plainText } from "@/contract/text";
-import { accessTokens } from "@/server/db/schema";
+import { accessTokens, users } from "@/server/db/schema";
 import { HttpError } from "@/server/errors";
 import { asUser } from "@/server/http/as-user";
 import { authenticateBrowser } from "@/server/http/authenticate";
@@ -46,14 +46,18 @@ export function POST(request: Request) {
     request,
     async ({ db, userId }) => {
       const { label } = createSchema.parse(await readJson(request));
-      if ((await db.$count(accessTokens, activeTokensOf(userId))) >= MAX_ACTIVE_TOKENS) {
-        throw new HttpError(
-          409,
-          "TOKEN_LIMIT",
-          "You already have ten active tokens. Revoke one first.",
-        );
-      }
-      const { id, token, expiresAt } = await issueToken(db, { userId, purpose: "personal", label });
+      const { id, token, expiresAt } = await db.transaction(async (tx) => {
+        // One at a time for each user, so requests sent together cannot all see the last free place.
+        await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+        if ((await tx.$count(accessTokens, activeTokensOf(userId))) >= MAX_ACTIVE_TOKENS) {
+          throw new HttpError(
+            409,
+            "TOKEN_LIMIT",
+            "You already have ten active tokens. Revoke one first.",
+          );
+        }
+        return issueToken(tx, { userId, purpose: "personal", label });
+      });
       return Response.json(
         { id, token, expires_at: expiresAt },
         { status: 201, headers: { "cache-control": "no-store" } },

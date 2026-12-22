@@ -21,10 +21,21 @@ const YES = [
   "confirm",
   "confirmed",
   "i confirm",
+  "confirm it",
+  "confirm that",
+  "confirm order",
+  "confirm the order",
+  "confirm my order",
+  "ok then",
+  "okay then",
+  "please do",
   "go ahead",
   "go for it",
   "do it",
+  "do that",
+  "just do it",
   "place it",
+  "just place it",
   "place order",
   "place the order",
   "place my order",
@@ -117,37 +128,37 @@ const NO = [
   "रहने दो",
 ];
 
-/** Words that add politeness or emphasis but never change what is being agreed to. */
-const PADDING = new Set([
+/**
+ * Politeness, which never changes what is being agreed to. Words that lead somewhere, such as "and"
+ * or "just", are not here: "yes and" is the start of a change, not a yes.
+ */
+const POLITE = [
   "please",
   "pls",
   "plz",
   "thanks",
-  "thank",
-  "you",
+  "thank you",
   "genie",
   "bro",
   "bhai",
   "yaar",
   "now",
-  "then",
-  "it",
-  "that",
-  "just",
-  "and",
-  "so",
   "abhi",
-]);
+];
 
 /** Longest first, so "order kar do" is taken whole and not read as "kar do" with a stray word. */
 const byLength = (phrases: string[]) =>
   phrases.map((phrase) => phrase.split(" ")).sort((a, b) => b.length - a.length);
 const YES_PHRASES = byLength(YES);
 const NO_PHRASES = byLength(NO);
+const POLITE_PHRASES = byLength(POLITE);
 
-/** What may sit around a yes without changing it. Any other symbol, such as 👎 or ❌, might. */
+/** What may sit around a yes without changing it. Any other symbol, such as 👎 or :(, might. */
 const HARMLESS =
-  /[\p{L}\p{M}\p{N}\s.,!'"’‘“”…;:()\-–—₹।]|👍|👌|🙏|😊|🙂|😀|😃|😄|😁|😋|🤤|🎉|✅|✔|❤|\p{Emoji_Modifier}/gu;
+  /[:;]-?\)+|[\p{L}\p{M}\p{N}\s.,!'"’‘“”…\-–—₹।]|👍|👌|🙏|😊|🙂|😀|😃|😄|😁|😋|🤤|🎉|✅|✔|❤|\p{Emoji_Modifier}/gu;
+
+/** "yes…" and "ok," trail off, as if more is coming. */
+const UNFINISHED = /(\.\.|[…,\-–—])\s*$/u;
 
 function tokenize(text: string): string[] {
   return text
@@ -160,22 +171,21 @@ function tokenize(text: string): string[] {
     .filter(Boolean);
 }
 
-/** True when the tokens are nothing but these phrases and padding, with at least one phrase. */
+/** True when the tokens are nothing but these phrases and politeness, with at least one phrase. */
 function madeOf(tokens: string[], phrases: string[][]): boolean {
   let matched = false;
   for (let i = 0; i < tokens.length; ) {
-    const phrase = phrases.find((words) => words.every((word, k) => tokens[i + k] === word));
-    if (phrase) {
-      matched = true;
-      i += phrase.length;
-    } else if (PADDING.has(tokens[i] ?? "")) {
-      i += 1;
-    } else {
-      return false;
-    }
+    const startsHere = (words: string[]) => words.every((word, k) => tokens[i + k] === word);
+    const phrase = phrases.find(startsHere);
+    const taken = phrase ?? POLITE_PHRASES.find(startsHere);
+    if (!taken) return false;
+    matched ||= phrase !== undefined;
+    i += taken.length;
   }
   return matched;
 }
+
+const isPlain = (text: string) => !UNFINISHED.test(text) && text.replace(HARMLESS, "") === "";
 
 export function readReply(text: string): Reply {
   const tokens = tokenize(text);
@@ -183,7 +193,7 @@ export function readReply(text: string): Reply {
   if (tokens.some((token) => token.includes("?"))) return "other";
   // "ha" is a Hinglish yes. "ha ha" is laughter.
   if (/\bha ha\b/.test(tokens.join(" "))) return "other";
-  if (madeOf(tokens, YES_PHRASES)) return text.replace(HARMLESS, "") === "" ? "yes" : "other";
+  if (madeOf(tokens, YES_PHRASES)) return isPlain(text) ? "yes" : "other";
   if (madeOf(tokens, NO_PHRASES)) return "no";
   return "other";
 }

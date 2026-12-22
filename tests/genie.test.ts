@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import { simulateReadableStream } from "ai";
+import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
-import type { ToolInput } from "@/contract/tools";
+import type { ToolInput, ToolName } from "@/contract/tools";
 import { listNotes, saveNote } from "@/server/agent/memory";
 import type { GenieChunk } from "@/server/agent/reply-writer";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import type { Toolbox } from "@/server/agent/toolbox";
 import { asksToCancel, takeTurn } from "@/server/agent/turn";
 import { conversations, memories, messages, orders, quotes } from "@/server/db/schema";
-import { findProfile } from "@/server/identity/profiles";
-import { type Customer, newCustomer, seedCatalogue } from "./support/commerce";
+import { findProfile, profileInputSchema, saveProfile } from "@/server/identity/profiles";
+import { type Customer, newCustomer, newRestaurant, seedCatalogue } from "./support/commerce";
 import { createTestDb } from "./support/db";
 
 const { db } = createTestDb();
@@ -22,7 +22,7 @@ beforeAll(() => seedCatalogue(db));
 
 // --- A scripted model ---------------------------------------------------------
 
-type Step = { say?: string; call?: [name: string, input: unknown] } | "fail";
+type Step = { say?: string; call?: [name: string, input: unknown] } | "fail" | "turned away";
 
 const usage = {
   inputTokens: { total: 100, noCache: 100, cacheRead: undefined, cacheWrite: undefined },
@@ -36,6 +36,15 @@ function scripted(steps: Step[]) {
       const step = queue.shift();
       if (!step) throw new Error("The model was called more often than the script allows");
       if (step === "fail") throw new Error("Model provider is down");
+      if (step === "turned away") {
+        throw new APICallError({
+          message: "Overloaded",
+          url: "https://model.test",
+          requestBodyValues: {},
+          statusCode: 529,
+          isRetryable: false,
+        });
+      }
       const chunks: LanguageModelV4StreamPart[] = [];
       if (step.say !== undefined) {
         chunks.push(
@@ -63,11 +72,14 @@ function scripted(steps: Step[]) {
 
 // --- A person chatting --------------------------------------------------------
 
-function toolboxOf(customer: Customer): Toolbox {
+type BeforeCall = (tool: ToolName) => Promise<void>;
+
+function toolboxOf(customer: Customer, beforeCall?: BeforeCall): Toolbox {
   return {
-    async call(name, input) {
+    async call(name, input, options) {
+      await beforeCall?.(name);
       try {
-        return { ok: true, output: await customer.call(name, input) };
+        return { ok: true, output: await customer.call(name, input, options) };
       } catch (error) {
         if (error instanceof CommerceError) return { ok: false, refusal: error.toJSON() };
         throw error;
@@ -86,7 +98,11 @@ function chatWith(customer: Customer) {
     async send(
       text: string,
       script: Step[] | Step[][] = [],
-      options: { replyTo?: string | null; limits?: { user: number; total: number } } = {},
+      options: {
+        replyTo?: string | null;
+        limits?: { user: number; total: number };
+        beforeCall?: BeforeCall;
+      } = {},
     ) {
       const scripts = (Array.isArray(script[0]) ? script : [script]) as Step[][];
       const models = scripts.map(scripted);
@@ -100,7 +116,7 @@ function chatWith(customer: Customer) {
         turn,
         {
           db,
-          toolbox: toolboxOf(customer),
+          toolbox: toolboxOf(customer, options.beforeCall),
           models: models.map((model, index) => ({ id: `model-${index}`, model })),
           limits: options.limits ?? { user: 1000, total: 1_000_000 },
           now: () => new Date(),
@@ -321,6 +337,52 @@ describe("limits only the user can lift", () => {
     expect((await customer.call("view_cart", {})).items).toMatchObject([{ dish_id: there }]);
   });
 
+  it("does not empty a ticket that changes while the yes is being carried out", async () => {
+    const customer = await newCustomer(db);
+    const { restaurants } = await customer.call("search_restaurants", { max_price: 400 });
+    const [here, there] = restaurants.map((restaurant) => restaurant.dishes[0]?.dish_id ?? "");
+    const chat = chatWith(customer);
+    await customer.call("add_to_cart", { dish_id: here ?? "" });
+    await chat.send("that other one", [add(there ?? ""), { say: "From another kitchen." }]);
+
+    // The menu page's edit lands after Genie read the yes and before Genie's own edit.
+    const reply = await chat.send("yes", [], {
+      beforeCall: async (tool) => {
+        if (tool === "add_to_cart") {
+          await customer.call("add_to_cart", { dish_id: here ?? "", mode: "set", quantity: 5 });
+        }
+      },
+    });
+    expect(reply.says).toMatch(/Shall I empty it and start again/);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([
+      { dish_id: here, quantity: 5 },
+    ]);
+  });
+
+  it("asks about each block once when an edit meets two", async () => {
+    const customer = await newCustomer(db, { budget: 300 });
+    const [small] = (await newRestaurant(db)).dishIds;
+    const chat = chatWith(customer);
+    await customer.call("add_to_cart", { dish_id: small });
+    // From another kitchen, and at ₹343 also over the budget.
+    const asked = await chat.send("a dosa", [add("D0001"), { say: "Elsewhere." }]);
+    expect(asked.says).toMatch(/Shall I empty it and start again/);
+    expect((await chat.send("yes")).says).toMatch(/Add it anyway\?/);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([{ dish_id: small }]);
+    expect((await chat.send("yes")).says).toMatch(/Shall I place the order\?/);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([{ dish_id: "D0001" }]);
+  });
+
+  it("does not use a yes about one budget for a tighter one", async () => {
+    const customer = await newCustomer(db, { budget: 300 });
+    const chat = chatWith(customer);
+    await chat.send("a dosa", [add("D0001"), { say: "Over your limit." }]);
+    const tighter = profileInputSchema.parse({ diet: "nonveg", city: "Bengaluru", budget: 100 });
+    await saveProfile(db, customer.userId, tighter);
+    expect((await chat.send("yes")).says).toMatch(/Add it anyway\?/);
+    expect((await customer.call("view_cart", {})).items).toHaveLength(0);
+  });
+
   it("asks again about the budget when the ticket grew after the question", async () => {
     const customer = await newCustomer(db, { budget: 400 });
     const chat = chatWith(customer);
@@ -398,7 +460,13 @@ describe("what the model gets", () => {
     ["why can't I cancel my order?", true],
     ["don't cancel the dosa order, cancel the biryani one", true],
     ["nahi chahiye, cancel kar do", true],
+    ["never mind cancel my order", true],
+    ["I don't want it cancel it", true],
+    ["I'm not hungry cancel it", true],
     ["please don't cancel my order", false],
+    ["I don't want you to cancel my order", false],
+    ["I do not want to cancel", false],
+    ["don't want my order cancelled", false],
     ["Do not cancel it", false],
     ["never cancel that", false],
     ["cancel mat karo", false],
@@ -518,6 +586,16 @@ describe("the daily limits", () => {
     const chat = chatWith(customer);
     await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
     await chat.send("yes");
+    expect(await modelMessages(customer)).toBe(1);
+  });
+
+  it("do not count a message the provider turned away, because it cost nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const customer = await newCustomer(db);
+    await chatWith(customer).send("hi", ["turned away", "turned away"]);
+    expect(await modelMessages(customer)).toBe(0);
+    // This one broke after it was accepted, so it may be on the bill.
+    await chatWith(customer).send("hi", ["fail", "fail"]);
     expect(await modelMessages(customer)).toBe(1);
   });
 

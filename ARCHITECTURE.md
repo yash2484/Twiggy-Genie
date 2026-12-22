@@ -17,7 +17,7 @@ flowchart LR
     rules["Rules<br/>diet, allergens, city, ETA, money"]
   end
 
-  model["Language model<br/>any OpenAI-compatible endpoint"]
+  model["Language model<br/>Claude Sonnet 5.6"]
   db[(Postgres)]
 
   web --> rest

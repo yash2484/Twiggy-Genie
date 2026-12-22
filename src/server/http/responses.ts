@@ -47,6 +47,12 @@ export async function readBody(request: Request): Promise<string> {
   return text + decoder.decode();
 }
 
+/** The same request with its body read, for a library that would read without a limit. */
+export async function withReadBody(request: Request): Promise<Request> {
+  const { url, method, headers, signal } = request;
+  return new Request(url, { method, headers, signal, body: await readBody(request) });
+}
+
 export async function readJson(request: Request): Promise<unknown> {
   const body = await readBody(request);
   try {

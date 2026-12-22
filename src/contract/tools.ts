@@ -152,6 +152,12 @@ export const quoteSchema = z.object({
 
 // --- Tools ------------------------------------------------------------------
 
+/**
+ * Request metadata on `add_to_cart`: the version of the cart the user was looking at when they
+ * allowed `replace_cart` or `allow_over_budget`. If the cart has changed, the permission is ignored.
+ */
+export const SEEN_CART_VERSION = "twiggy-genie/seen-cart-version";
+
 export const TOOL_NAMES = [
   "search_restaurants",
   "get_menu",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/client/auth-client";
+import { MAX_NAME_LENGTH } from "@/contract/text";
 import { Button } from "../ui/button";
 import { Field } from "../ui/field";
 import { withReturn } from "./return-path";
@@ -54,7 +55,9 @@ export function AccountForm({ mode, returnTo }: { mode: keyof typeof COPY; retur
   return (
     <form onSubmit={submit} className="space-y-5">
       <h1 className="text-3xl">{copy.title}</h1>
-      {mode === "sign-up" && <Field label="Name" name="name" autoComplete="name" required />}
+      {mode === "sign-up" && (
+        <Field label="Name" name="name" autoComplete="name" maxLength={MAX_NAME_LENGTH} required />
+      )}
       <Field label="Email" name="email" type="email" autoComplete="email" required />
       <Field
         label="Password"
