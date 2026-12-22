@@ -1,10 +1,162 @@
 # Twiggy Genie progress
 
+Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The live link must stay up until 31 Jan 2027.
+
+## Gates
+
+| Phase                             | Gate              | What is missing                                                                                                  |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d444b5d`                                                                                           |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d444b5d`                                                                                              |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d444b5d`. The live HTTPS run needs a deployment                                                       |
+| 3. Genie                          | **INCONCLUSIVE**  | The sixth check found an allergy that could be lost. Fixed, waiting for the seventh. Never run with a real model |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                                                     |
+
+The author's own checks are below. By the project's rules they are not a PASS.
+
+## 22 Dec 2026: sixth independent check, of `d444b5d`
+
+A new Opus 5.6. Verdict: **not ready**, because of the first finding. Lost connections, time limits, orders whose answer got lost, criterion 1.5, regressions and all suites passed.
+
+| Found                                                                                                                                                                         | Severity | Now                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When the model saved two allergies at once and one call was refused, saving the other dropped the warning. Genie then offered and placed an order with the forgotten allergen | High     | Genie keeps every allergy the model tried to save and compares them with the profile at the end of the reply. Any that is missing, unreadable or cut off means a warning and no offer to order |
+| The warning could also be wrong, when the connection dropped just after a save                                                                                                | Low      | It goes by the profile, so it is right in both directions                                                                                                                                      |
+| If an order was placed, its answer lost and the order could not be loaded either, Genie said nothing and the ticket showed an error                                           | Low      | Genie says that the order went through. The ticket says to check Orders                                                                                                                        |
+| If the answer to the first of two yeses got lost, Genie told the user about "the second id"                                                                                   | Low      | It asks again                                                                                                                                                                                  |
+| "What you did is wrong cancel it" did not offer the cancel tool, and "was it cancelled?" did                                                                                  | Low      | The other way round                                                                                                                                                                            |
+| If a reply could not be stored after an order, "Ordered" was followed by "Something broke, please try that again"                                                             | Low      | Storing is tried twice. After that the order stands, and Genie withdraws only a question it had asked                                                                                          |
+
+**Checked by the author:** 24 of the new tests fail on the old code. On the new code: 484 of 484 tests, 328 of 328 conformance checks against the production build, lint, types and build. Against a production build with a stand-in model, one refused allergy next to a saved one gives the warning. With 79 database faults and 1,736 requests, nothing private reached the log, the model or a reply, and no placed order was followed by "try that again".
+
+## 22 Dec 2026: fifth independent check, of `8cb5bdf`
+
+A new Opus 5.6, with 84 database states and a proxy that cuts connections. Verdict: **not ready**, because of one new finding. Criterion 1.5 passed for the first time, and so did everything else on the list.
+
+| Found                                                                                                                                      | Severity | Now                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| When a connection was lost as a transaction opened, Drizzle never gave it back. After five, every request waited for ever, until a restart | High     | Our own code takes the connection and gives it back. A wait for a connection ends after 10 seconds, and a query after 30 |
+| If the connection broke just after an order was saved, Genie said it could not order                                                       | Medium   | It asks again with the same id, which finds the order. If it still cannot tell, it says so                               |
+| An allergy call the tool does not take, such as nine at once, was not treated as a failed save                                             | Medium   | It is. Up to 20 fit in one call                                                                                          |
+| A model provider that repeats the key in its error would put it in the log                                                                 | Low      | Our keys are taken out of logged text                                                                                    |
+| A guest's taste notes were lost when they created an account                                                                               | Low      | They move with the food rules                                                                                            |
+| "Did you cancel it?" gave the model the cancel tool, "cancel kyun nahi kar rahe" did not, and "yes…।" was a yes                            | Low      | The other way round                                                                                                      |
+
+**Checked by the author:** 18 of the new tests fail on the old code. On the new code: 432 of 432 tests, 328 of 328 conformance checks against the production build, lint, types and build. Two scripts ran against production builds. One kills every database connection again and again while 16 cart edits arrive at once: the old build stopped answering after 2 rounds and stayed that way, and the new one answered every request after 40. The other is the script with 77 faults from the fourth check, and it again finds nothing in the log.
+
+## 22 Dec 2026: fourth independent check, of `64c6b04`
+
+A new Opus 5.6, with 43 database faults of its own. Verdict: **not ready**, again only because of 1.5. The account leak from the third check is fixed. Accounts, allergens, consent, quote wording, idle connections, regressions and all suites passed.
+
+| Found                                                                                                                                       | Severity | Now                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| When a note or an allergy could not be saved, the model was sent the SQL and the user id, nothing was logged, and the step stayed "running" | Medium   | The model hears only that it failed. The reason is logged without values, and the step shows as failed |
+| A failed allergy save was not reported by the app itself                                                                                    | Medium   | Genie says so in a fixed sentence, and does not offer to order in that reply                           |
+| Postgres can quote a value in the message itself, for example when a column has the wrong type                                              | Low      | Such messages are replaced by their error code                                                         |
+| Losing the connection in the middle of a transaction was an uncaught exception                                                              | Low      | Every connection has a listener. The loss is logged once                                               |
+| A sign-up that could not be saved did not log why                                                                                           | Low      | Logged, without the person's details                                                                   |
+| "yes…." counted as a yes, "Won't you cancel it?" did not offer the cancel tool, and मेवे and चीज were only warnings                           | Low      | Fixed                                                                                                  |
+
+**Checked by the author:** the 11 new tests that cover these fail on the old code. On the new code: 409 of 409 tests, 328 of 328 conformance checks against the production build, lint, types and build. A new script runs the build with a stand-in model that repeats whatever a tool tells it, breaks the database in 77 ways, including a wrong type for every text column that holds user data, and sends 1,735 requests. On `64c6b04` it finds user ids, a session token and a token hash in the log, SQL in five replies and four uncaught exceptions. On the new code it finds none of these.
+
+## 22 Dec 2026: third independent check, of `f783f09`
+
+A new Opus 5.6. Verdict: **not ready**, for one reason. Every other fix from the second check held, and so did 1.1, 1.2, 1.3, 2.1, 2.3 to 2.6 and 3.1.
+
+| Found                                                                                                                                                             | Severity | Now                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------- |
+| When the database failed during sign-in, sign-up or a password change, Better Auth's own router printed emails, new session tokens and password hashes to the log | Medium   | It hands its errors to our route, which logs the driver's message and stack only |
+| Allergies in Devanagari, and words such as naan, pasta, mozzarella and coeliac, were only a warning                                                               | Medium   | Enforced, in both scripts                                                        |
+| "yes . . ." counted as a yes, and "yes ❤️" did not                                                                                                                | Low      | The other way round                                                              |
+| "No need to cancel" and "I won't cancel" gave the model the cancel tool                                                                                           | Low      | They do not                                                                      |
+| "Here is a fresh one" could be followed by a refusal                                                                                                              | Low      | Genie no longer promises a quote                                                 |
+| An idle database connection that dropped was an uncaught exception                                                                                                | Low      | Logged, and the next query opens a new one                                       |
+
+**Checked by the author:** a script breaks a scratch database in 13 ways, sends 18 requests each time to the account, page, REST and MCP routes, and searches the log. On `f783f09` it finds query values in 56 lines, password hashes in 8 and emails in 9. On the new build it finds none of these, and no name, address, browser, user id or token.
+
+## 22 Dec 2026: second independent check, of `5a36821`
+
+A new Opus 5.6 that had written none of the code. Verdict: **not ready**. It could not break the two High findings of the first check again.
+
+PASS: 0.1 to 0.3, 1.2 to 1.4, 2.1 to 2.8, 3.2. FAIL: 1.1, 1.5, 3.1. Not checked: a real model, CI, live HTTPS, evals, voice, weather, load.
+
+| Found                                                                                          | Severity | Now                                                                                                        |
+| ---------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| When the session query failed under a page, Next.js printed the session token to the log       | Medium   | Pages throw the driver's error, which holds no values                                                      |
+| Hazelnut, yogurt, tofu, semolina and others were only a warning, though labels cover them      | Medium   | About 100 food names are enforced                                                                          |
+| `constructor` and `__proto__` as an allergy, diet or city gave a 500                           | Low      | Unknown words like any other                                                                               |
+| "yes and", "yes and then" and "yes :(" placed the order                                        | Low      | Not a yes. Neither is "yes…"                                                                               |
+| "Yes, empty the ticket" could empty a ticket that changed in the same instant, 15 times in 150 | Low      | Checked under the cart's lock                                                                              |
+| Account requests had no size limit, and a name could be 1 MB                                   | Low      | 64 KB and 60 characters                                                                                    |
+| Messages the provider turned away used up the daily limit                                      | Low      | Given back when the provider refused the call. One that broke later still counts, because it may be billed |
+| The limit of ten access tokens could be raced to 25                                            | Low      | Counted under a lock                                                                                       |
+| A yes to going over the budget outlived a change of the budget                                 | Low      | A new budget withdraws it                                                                                  |
+| "I don't want you to cancel my order" gave the model the cancel tool                           | Low      | It does not                                                                                                |
+| About 25 fresh test tokens can use up Genie's daily total                                      | Low      | **Accepted for now.** Needs a rate limit per address at deployment                                         |
+
+**The first fix for the log did not work, and the unit test did not show it.** A production build holds two copies of Drizzle, so `instanceof` missed the error. Breaking the database under a running build and reading its log did show it. The error is now recognised by its fields.
+
+**Checked by the author:** the new tests fail on the old code. On the new code: 370 of 370 tests, 328 of 328 conformance checks against the production build, lint, types and build. With four tables broken in turn, the log held no token, user id or query value.
+
+## 22 Dec 2026: independent check of `6acfd95`
+
+A separate Opus 5.6, which had written none of the code, chose its own probes against a running build. Verdict: **not ready**.
+
+PASS: 0.1, 0.3, 1.3, 1.4, 2.1, 2.2, 2.4 to 2.8, 3.2. FAIL: 0.2, 1.1, 1.2, 1.5, 2.3, 3.1.
+
+| Found                                                                                                                                                            | Severity | Now                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| Signing in moved a guest's unused quote to the account. With equal version numbers it ordered a chicken and a peanut dish for a vegetarian with a peanut allergy | High     | Unused quotes stay with the guest, and an order needs the quote and the cart to hold the same dishes |
+| Two chats adding an allergy at once lost one, 40 times out of 40                                                                                                 | High     | Added under a row lock                                                                               |
+| `npm run lint` failed on three documents                                                                                                                         | Medium   | Formatted                                                                                            |
+| Refused messages counted toward everyone's daily limit, so one person could switch Genie off                                                                     | Medium   | Only messages sent to a model count                                                                  |
+| Auth errors could print a session token to the log                                                                                                               | Low      | The log keeps the first line of the message only                                                     |
+| A budget of ₹0.001 or a NUL byte gave a 500                                                                                                                      | Low      | Refused with 400                                                                                     |
+| "yes 👎" and "ok ❌" counted as a yes                                                                                                                            | Low      | Not a yes                                                                                            |
+| "Empty the ticket" and "go over budget" still applied after the ticket changed                                                                                   | Low      | Genie asks again                                                                                     |
+| 100 MB bodies and 1 MB ids were accepted                                                                                                                         | Low      | 64 KB and 64 characters                                                                              |
+| "Please don't cancel my order" gave the model the cancel tool                                                                                                    | Low      | It does not                                                                                          |
+| "Peanut butter" and "dairy products" were only a warning                                                                                                         | Low      | Enforced                                                                                             |
+| Notes past the twentieth were kept but not shown                                                                                                                 | Low      | The oldest is forgotten                                                                              |
+| Two yeses sent at once on a large order leave a question that no longer works                                                                                    | Low      | **Accepted.** Nothing is ordered, and asking again works                                             |
+
+While fixing the second one: the profile page could be opened before an allergy was added in chat, and saving it then wiped the allergy. The save is refused now, and the page asks for a reload.
+
+## 22 Dec 2026: the product runs end to end
+
+Branch `feat/phase-1-commerce-mcp`, [PR 1](https://github.com/yash2484/Twiggy-Genie/pull/1).
+
+**Built:** commerce service, checkout, eight MCP tools, REST API, accounts and guests, the website, Genie with streaming and a tool trace, taste notes, live tracking, eval runner, demo logins, README and ARCHITECTURE.md.
+
+**Checked by the author:**
+
+| Check                                                   | Revision  | Result                                 |
+| ------------------------------------------------------- | --------- | -------------------------------------- |
+| `npm test`                                              | `2a937a0` | 260 of 260                             |
+| `npm run build`                                         | `1f464da` | Passed                                 |
+| `npm run test:conformance` against the production build | same      | 328 of 328                             |
+| Order advancing in the browser over one SSE connection  | `2a937a0` | Three steps seen without a reload      |
+| Every page at 390 px and 1366 px                        | `2a937a0` | One overflow found on Explore, fixed   |
+| Chat to placed order, with a scripted stand-in model    | `6ab8d19` | Works. Says nothing about a real model |
+
+**Found and fixed**
+
+- Search took a restaurant's name for food: "chicken biryani" in Delhi returned kathi rolls from Biryani Express 93. The blind conformance suite caught it. Fixed in `b47e9b2`.
+- A delivery point far from its city overflowed the travel time column at checkout. Refused when the profile is saved now.
+- "Show on ticket" did nothing while a cart was open, and never opened the sheet on a phone. Fixed in `2d112d9`.
+
+**Open decisions**
+
+- Is a profile `budget` a hard cap? We refuse the edit and let the user lift it (ADR 3). The organisers have not confirmed that.
+- Do the hidden tests add D0001 for a user outside Bengaluru? We refuse with `OUT_OF_DELIVERY_AREA`.
+
+**Next:** the third check and CI, group orders (built, on its own branch), dish photos, a real model and the evals, deployment.
+
 ## Dec 22, 2026: kickoff readiness
 
 - Yash approved Option A and the priority order. The signed-in Build dashboard, as confirmed by Yash, gives the deadline as **Dec 27, 11:59 PM IST**. Target a tested release on Dec 26. Keep the link up through Jan 31, 2027. The walkthrough is required after submission.
 - Local branch `build/phase-0-foundation`, baseline `501a285`: planning notes and supplied dataset only. No remote heads at preflight. No application, CI, deployment or runtime results yet.
-- Dataset preflight: all six local files matched the source archive. Verified 120 restaurants, 3,000 dishes, 40 intents, stable IDs and zero orphan dishes. See [dataset evaluation](DATASET_EVALUATION.md).
+- Dataset preflight: all six local files matched the source archive. Verified 120 restaurants, 3,000 dishes, 40 intents, stable IDs and zero orphan dishes. See [dataset evaluation](docs/DATASET_EVALUATION.md).
 - Node, npm and Docker CLI available. Docker Desktop Linux engine now responds with server version 29.5.3. Use a dedicated local development database. No shared database access needed for kickoff.
 - Claude in Chrome was unavailable to the Claude delegate. Dashboard deadline evidence comes from Yash's copy.
 - **Phase 0 gate: INCONCLUSIVE.** No runnable importer, clean install, second seed, CI result or independent verification yet. Next: on kickoff, establish the application baseline and repeatable local seed, then prove the authenticated MCP checkout with two isolated users before UI polish.

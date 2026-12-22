@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: twiggy
+          POSTGRES_DB: twiggy_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U twiggy"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://twiggy:twiggy@localhost:5433/twiggy_test
+      TEST_DATABASE_URL: postgres://twiggy:twiggy@localhost:5433/twiggy_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Migrations match the schema
+        run: |
+          npm run db:generate
+          git diff --exit-code -- drizzle
+          test -z "$(git status --porcelain -- drizzle)"
+      - name: Seed twice
+        run: |
+          npm run db:setup
+          npm run db:seed | tee seed.txt
+          grep -q "Wrote 0 restaurants and 0 dishes" seed.txt
+      - run: npm test
+      - run: npm run build
+      - name: Conformance suite against the running build
+        env:
+          BETTER_AUTH_SECRET: only-for-ci-only-for-ci-only-for-ci
+        run: |
+          npm start > server.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf localhost:3000/api/health; do sleep 1; done'
+          npm run test:conformance || { cat server.log; exit 1; }

@@ -1,0 +1,781 @@
+import { randomUUID } from "node:crypto";
+import {
+  APICallError,
+  hasToolCall,
+  isStepCount,
+  RetryError,
+  type SystemModelMessage,
+  streamText,
+  tool,
+} from "ai";
+import { z } from "zod";
+import type { StepData, SuggestedDish, TurnMetrics } from "@/contract/chat";
+import { CommerceError } from "@/contract/errors";
+import { plainText } from "@/contract/text";
+import {
+  type Cart,
+  type Dish,
+  type Order,
+  type Quote,
+  type Restaurant,
+  type ToolInput,
+  type ToolName,
+  type ToolOutput,
+  toolContract,
+} from "@/contract/tools";
+import { holdsAllergy } from "@/domain/allergens";
+import { cartVersion } from "../commerce";
+import type { Db } from "../db/client";
+import type { OpenQuestion } from "../db/schema";
+import { logUnexpected } from "../errors";
+import { addAllergens, findProfile } from "../identity/profiles";
+import { readReply } from "./consent";
+import { describeCall, describeOutcome } from "./describe";
+import { DishRefs, type KnownDishes } from "./dish-refs";
+import { describeSituation, RULES } from "./instructions";
+import { LINES, readLanguage } from "./lines";
+import { listNotes, saveNote, usualDishes } from "./memory";
+import { refusalView, resultView } from "./model-view";
+import type { GenieModel } from "./models";
+import { type GenieChunk, ReplyWriter } from "./reply-writer";
+import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
+import type { CallOptions, Toolbox, ToolRefusal, ToolResult } from "./toolbox";
+import type { weatherIn } from "./weather";
+
+export interface TurnDeps {
+  db: Db;
+  toolbox: Toolbox;
+  models: GenieModel[];
+  limits: { user: number; total: number };
+  now: () => Date;
+  weatherIn?: typeof weatherIn;
+  signal?: AbortSignal;
+}
+
+type CartEdit = ToolInput<"add_to_cart">;
+/** `Omit` on its own would flatten the union. */
+type Unasked<T> = T extends unknown ? Omit<T, "askedIn"> : never;
+type Question = Unasked<OpenQuestion>;
+
+/** The tools come before this in a request, so the cache mark covers both. */
+const CACHED_RULES: SystemModelMessage = {
+  role: "system",
+  content: RULES,
+  providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
+const MAX_STEPS = 8;
+/** A reply is three sentences. The rest is room to think, and a ceiling on what a step can cost. */
+const MAX_OUTPUT_TOKENS = 8_000;
+const MAX_CARDS = 5;
+/** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
+const ASKS_TO_CANCEL =
+  /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
+/** "Did you cancel it?" and "is my order cancelled?" only ask what happened. */
+const ASKS_IF_CANCELLED =
+  /(?<!\p{L})((?<!(you|u|i|we|they) )did|was|were|is|are|has|have) (you|u|it|that|this|they|(the|my|that|this)( \p{L}+)? order)( (already|just|really|ever|been|get|got|being))* cancel\p{L}*/giu;
+/** "Don't cancel it" and "cancel mat karo" ask for the opposite. */
+const ASKS_NOT_TO_CANCEL =
+  /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|even|dare|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( (?!ky|क्य)\p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
+
+/** "Won't you cancel it?" is a request, whatever its first word looks like. */
+const ASKS_NICELY =
+  /(?<!\p{L})((wo|would)n['’]?t you|why (do|wo)n['’]?t (you|we)|why not)(?!\p{L})/giu;
+
+export function asksToCancel(text: string): boolean {
+  const rest = [ASKS_NICELY, ASKS_IF_CANCELLED, ASKS_NOT_TO_CANCEL].reduce(
+    (left, pattern) => left.replace(pattern, " "),
+    text,
+  );
+  return ASKS_TO_CANCEL.test(rest);
+}
+
+/** The provider refused the call before running the model, so nothing was billed. */
+function wasTurnedAway(error: unknown): boolean {
+  const last = RetryError.isInstance(error) ? error.lastError : error;
+  return APICallError.isInstance(last) && last.statusCode !== 200;
+}
+
+/** The commands Genie's model may give. What it is refused matters more than what it gets. */
+const modelCartEdit = toolContract.add_to_cart.input.omit({
+  replace_cart: true,
+  allow_over_budget: true,
+});
+
+/** Every piece of text in a tool call, whatever shape the model gave it. */
+function textsIn(input: unknown): string[] {
+  if (typeof input === "string") return input.trim() ? [input] : [];
+  if (typeof input !== "object" || input === null) return [];
+  return Object.values(input).flatMap(textsIn);
+}
+
+/** The allergies a call names, even one the tool refused. Empty when nobody can tell. */
+function allergiesIn(input: unknown): string[] {
+  // Input that is still text was not JSON, so its end may be missing.
+  if (typeof input !== "object" || input === null) return [];
+  return textsIn("allergens" in input ? input.allergens : input);
+}
+
+const ALLERGY_STEP = { tool: "add_allergy", label: "Updated your allergies" } as const;
+/** What the model hears when a tool breaks, as opposed to being refused. */
+const TOOL_BROKE =
+  "That failed on our side, and it may not have happened. Do not say that it was done.";
+
+const overBudgetDetails = z.object({ total: z.number(), limit: z.number(), over_by: z.number() });
+const differentRestaurantDetails = z.object({
+  cart_restaurant_name: z.string(),
+  requested_restaurant_name: z.string(),
+});
+
+/**
+ * One message in, one reply out.
+ *
+ * The rule everything here serves: a "yes" answers only the last question Genie asked, and only
+ * this code can ask to spend money or act on the answer. The model picks food. It never sees a
+ * confirmation id, never gets `place_order`, and cannot lift a budget or empty a ticket.
+ */
+export async function takeTurn(
+  turn: OpenTurn,
+  deps: TurnDeps,
+  write: (chunk: GenieChunk) => void,
+): Promise<void> {
+  const messageId = randomUUID();
+  write({ type: "start", messageId });
+  const run = new Turn(turn, deps, new ReplyWriter(write));
+  const question = await run.answer();
+  const store = () =>
+    closeTurn(deps.db, turn, {
+      id: messageId,
+      parts: run.reply.parts,
+      modelText: run.reply.modelText.trim(),
+      question: question && { ...question, askedIn: messageId },
+    });
+  try {
+    await store().catch(store);
+  } catch (error) {
+    // The user has the reply, and an order in it is real. Only the question is lost.
+    logUnexpected("storing a Genie reply", error);
+    if (question) run.withdrawQuestion();
+  }
+  write({ type: "finish", messageMetadata: { metrics: run.metrics() } });
+}
+
+class Turn {
+  readonly #lines: (typeof LINES)["english"];
+  readonly #language: "english" | "hinglish";
+  readonly #startedAt = performance.now();
+  readonly #usage = {
+    model: null as string | null,
+    input: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    calls: 0,
+  };
+
+  readonly #cards = new Map<string, SuggestedDish>();
+  readonly #known: KnownDishes = new Map();
+  #mentioned: ReadonlySet<string> = new Set();
+  #cart: Cart | null = null;
+  #cartChanged = false;
+  #offerRequested = false;
+  #clarification: { question: string; options: string[] } | null = null;
+  /** What the model tried to save as an allergy, in its words, whether or not the call was any good. */
+  readonly #allergiesHeard: string[] = [];
+  /** Calls to save an allergy that never said which one: cut off, empty or garbled. */
+  readonly #unreadAllergyCalls = new Set<string>();
+  /** The last edit that only the user can allow. A later edit that works makes it moot. */
+  #blocked: (Extract<Question, { edit: CartEdit }> & { ask: string }) | null = null;
+  /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
+  #queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly turn: OpenTurn,
+    private readonly deps: TurnDeps,
+    readonly reply: ReplyWriter,
+  ) {
+    const said = turn.history.filter((message) => message.role === "user").map((m) => m.text);
+    this.#language = readLanguage(said.reverse());
+    this.#lines = LINES[this.#language];
+  }
+
+  metrics(): TurnMetrics {
+    return {
+      model: this.#usage.model,
+      input_tokens: this.#usage.input,
+      cache_read_tokens: this.#usage.cacheRead,
+      cache_write_tokens: this.#usage.cacheWrite,
+      output_tokens: this.#usage.output,
+      tool_calls: this.#usage.calls,
+      ms: Math.round(performance.now() - this.#startedAt),
+    };
+  }
+
+  withdrawQuestion(): void {
+    this.reply.say(this.#lines.questionNotSaved);
+  }
+
+  /** Returns the question the reply ends on, if any. */
+  async answer(): Promise<Question | null> {
+    try {
+      const { question, text } = this.turn;
+      if (question && question.kind !== "clarify") {
+        const reply = readReply(text);
+        if (reply === "yes") return await this.#carryOut(question);
+        if (reply === "no") return this.#standDown(question);
+      }
+      return await this.#converse();
+    } catch (error) {
+      if (!this.deps.signal?.aborted) logUnexpected("a Genie turn", error);
+      this.reply.say(this.#lines.broke);
+      return null;
+    }
+  }
+
+  // --- The user answered Genie's question. No model is involved. ------------
+
+  async #carryOut(question: Exclude<OpenQuestion, { kind: "clarify" }>): Promise<Question | null> {
+    if (question.kind === "place_order") return this.#place(question.confirmationId);
+    const { allow_over_budget, replace_cart, ...bare } = question.edit;
+    const allowed =
+      question.kind === "over_budget"
+        ? { ...question.edit, allow_over_budget: true }
+        : { ...question.edit, replace_cart: true };
+    // The yes was about the ticket they saw. If it has changed, try again without any permission,
+    // and Genie asks again with the new amounts if one is still needed.
+    const version = await this.#cartVersion();
+    const result = await this.#edit(version === question.cartVersion ? allowed : bare, version);
+    if (result.ok) {
+      this.reply.say(result.output.change);
+      return this.#askToPlace();
+    }
+    // Lifting one block can reveal the next: a fresh ticket can still be over budget.
+    if (this.#blocked) return this.#askToLift();
+    this.reply.say(result.refusal.message);
+    return null;
+  }
+
+  #standDown(question: Exclude<OpenQuestion, { kind: "clarify" }>): null {
+    const { notPlaced, leftOut, keptCart } = this.#lines;
+    this.reply.say(
+      { place_order: notPlaced, over_budget: leftOut, replace_cart: keptCart }[question.kind],
+    );
+    return null;
+  }
+
+  async #place(confirmationId: string): Promise<Question | null> {
+    const input = { confirmation_id: confirmationId };
+    let result: ToolResult<"place_order">;
+    try {
+      // The id works once, so asking again after a lost answer cannot order twice.
+      const place = async () => {
+        const answer = await this.#use("place_order", input);
+        // The server broke, perhaps after the order was saved. That is not a no.
+        if (!answer.ok && answer.refusal.code === "INTERNAL") throw new Error("No clear answer");
+        return answer;
+      };
+      result = await place().catch(place);
+    } catch (error) {
+      logUnexpected("placing an order from chat", error);
+      this.reply.say(this.#lines.placeUnknown);
+      return null;
+    }
+    if (!result.ok) {
+      const { code, message, details } = result.refusal;
+      if (code === "CONFIRMATION_USED" && typeof details.order_id === "string") {
+        return this.#findPlaced(details.order_id);
+      }
+      // Used without an order: the first of two yeses, given elsewhere or with its answer lost.
+      if (["CONFIRMATION_USED", "CONFIRMATION_EXPIRED", "CONFIRMATION_STALE"].includes(code)) {
+        this.reply.say(this.#lines.quoteChanged);
+        return this.#askToPlace();
+      }
+      this.reply.say(message);
+      return null;
+    }
+    const { order, next_confirmation: next } = result.output;
+    if (next) return this.#ask(next);
+    if (order) {
+      this.#showOrder(order);
+      this.reply.say(this.#lines.placed(order));
+    }
+    return null;
+  }
+
+  /** It went through already: from the ticket, another tab, or a first try whose answer got lost. */
+  async #findPlaced(orderId: string): Promise<null> {
+    let line = this.#lines.alreadyPlaced;
+    try {
+      const placed = await this.#use("track_order", { order_id: orderId });
+      if (placed.ok) line = this.#lines.placed(placed.output);
+    } catch (error) {
+      logUnexpected("finding a placed order", error);
+    }
+    this.reply.say(line);
+    return null;
+  }
+
+  // --- Questions only the host may ask --------------------------------------
+
+  async #askToPlace(): Promise<Question | null> {
+    const preview = await this.#use("preview_order", {});
+    if (preview.ok) return this.#ask(preview.output);
+    this.reply.say(preview.refusal.message);
+    return null;
+  }
+
+  #ask(quote: Quote): Question {
+    this.reply.ticket({ kind: "quote", quote });
+    this.reply.say(quote.stage === 2 ? this.#lines.askAgain(quote) : this.#lines.askToPlace(quote));
+    this.reply.data("choices", { options: [this.#lines.yes.place, this.#lines.no] });
+    return { kind: "place_order", confirmationId: quote.confirmation_id };
+  }
+
+  async #askToLift(): Promise<Question | null> {
+    if (!this.#blocked) return null;
+    const { ask, ...question } = this.#blocked;
+    this.reply.say(ask);
+    this.reply.data("choices", { options: [this.#lines.yes.goAhead, this.#lines.no] });
+    return question;
+  }
+
+  #cartVersion(): Promise<number> {
+    return cartVersion(this.deps.db, this.turn.userId);
+  }
+
+  /**
+   * Edits the ticket as it was at this version. Any permission in the edit is about that ticket, so
+   * the service ignores it if the ticket changes first.
+   */
+  async #edit(edit: CartEdit, version: number): Promise<ToolResult<"add_to_cart">> {
+    const result = await this.#use("add_to_cart", edit, { cartVersion: version });
+    if (!result.ok) this.#noteBlock(edit, version, result.refusal);
+    return result;
+  }
+
+  #noteBlock(edit: CartEdit, version: number, { code, details }: ToolRefusal): void {
+    if (code === "BUDGET_EXCEEDED") {
+      const ask = this.#lines.askOverBudget(overBudgetDetails.parse(details));
+      this.#blocked = { kind: "over_budget", edit, cartVersion: version, ask };
+    } else if (code === "DIFFERENT_RESTAURANT") {
+      const to = differentRestaurantDetails.parse(details);
+      const ask = this.#lines.askReplaceCart(to.cart_restaurant_name, to.requested_restaurant_name);
+      this.#blocked = { kind: "replace_cart", edit, cartVersion: version, ask };
+    }
+  }
+
+  // --- The model's part ------------------------------------------------------
+
+  async #converse(): Promise<Question | null> {
+    const { db, limits, models, now, toolbox } = this.deps;
+    const { userId, history } = this.turn;
+    if (models.length === 0) return this.#stepAside("unavailable");
+    if (!(await reserveModelTurn(db, this.turn, limits, now()))) return this.#stepAside("limit");
+
+    const [profile, usual, notes, cart, latest] = await Promise.all([
+      findProfile(db, userId),
+      usualDishes(db, userId, now()),
+      listNotes(db, userId),
+      toolbox.call("view_cart", {}),
+      toolbox.call("track_order", {}),
+    ]);
+    if (!profile) throw new CommerceError("PROFILE_REQUIRED", "Set up a profile first.");
+    if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
+    this.#setCart(cart.output);
+    const shown = this.#recallShownDishes();
+    for (const dish of usual) this.#known.set(dish.dishId, { name: dish.name, price: dish.price });
+
+    const situation = describeSituation({
+      now: now(),
+      weather: (await this.deps.weatherIn?.(profile.city)) ?? null,
+      profile,
+      cart: cart.output,
+      order: latest.ok ? latest.output : null,
+      usual,
+      notes: notes.map(({ note }) => note),
+      shown,
+      language: this.#language,
+      justAsked: this.turn.question?.kind === "clarify",
+    });
+    const messages = history.map(({ role, text }) => ({ role, content: text }));
+
+    let answered = false;
+    let free = true;
+    for (const candidate of models) {
+      try {
+        await this.#generate(candidate, situation, messages);
+        answered = true;
+        break;
+      } catch (error) {
+        if (this.deps.signal?.aborted) return null;
+        logUnexpected(`Genie model ${candidate.id}`, error);
+        free &&= wasTurnedAway(error);
+        // Once something reached the user or the ticket, another model must not start over.
+        if (this.reply.parts.length > 0) break;
+      }
+    }
+    this.reply.endText();
+    if (!answered && this.reply.parts.length === 0) {
+      if (free) await releaseModelTurn(db, this.turn);
+      return this.#stepAside("unavailable");
+    }
+    return this.#wrapUp(answered);
+  }
+
+  /** Decides what the reply ends on. At most one question, so a yes can mean only one thing. */
+  async #wrapUp(answered: boolean): Promise<Question | null> {
+    // Nothing checks dishes against an allergy that was not saved, so this is no time to sell any.
+    if (await this.#missedAnAllergy()) {
+      this.reply.say(this.#lines.allergyNotSaved);
+      return null;
+    }
+    this.#showDishes();
+    if (this.#clarification) {
+      const { question, options } = this.#clarification;
+      this.reply.say(question);
+      if (options.length > 0) this.reply.data("choices", { options });
+      return { kind: "clarify" };
+    }
+    if (/\?["')\s]*$/.test(this.reply.modelText)) return { kind: "clarify" };
+    if (this.#blocked) return this.#askToLift();
+    const hasItems = (this.#cart?.items.length ?? 0) > 0;
+    if (hasItems && (this.#cartChanged || this.#offerRequested)) return this.#askToPlace();
+    if (this.reply.modelText.trim() === "") {
+      this.reply.say(answered ? this.#lines.lost : this.#lines.broke);
+    }
+    return null;
+  }
+
+  /** Asks the profile, because a save can fail after it happened, and another call can make up for it. */
+  async #missedAnAllergy(): Promise<boolean> {
+    if (this.#unreadAllergyCalls.size > 0) return true;
+    if (this.#allergiesHeard.length === 0) return false;
+    try {
+      const profile = await findProfile(this.deps.db, this.turn.userId);
+      return !profile || !this.#allergiesHeard.every((phrase) => holdsAllergy(profile, phrase));
+    } catch (error) {
+      logUnexpected("checking a saved allergy", error);
+      return true;
+    }
+  }
+
+  async #generate(
+    { id, model, options }: GenieModel,
+    situation: string,
+    messages: { role: "user" | "assistant"; content: string }[],
+  ): Promise<void> {
+    this.#usage.model = id;
+    const refs = new DishRefs(this.#known);
+    this.#mentioned = refs.mentioned;
+    this.#unreadAllergyCalls.clear();
+    let failure: unknown = null;
+    const result = streamText({
+      model,
+      instructions: [CACHED_RULES, { role: "system", content: situation }],
+      messages,
+      providerOptions: options,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      tools: this.#tools(),
+      stopWhen: [isStepCount(MAX_STEPS), hasToolCall("ask_user"), hasToolCall("offer_order")],
+      // The last step has to be words, or the user would get silence.
+      prepareStep: ({ stepNumber }) =>
+        stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" as const } : {},
+      maxRetries: 1,
+      timeout: { totalMs: 60_000, firstChunkMs: 20_000 },
+      abortSignal: this.deps.signal,
+      onError: ({ error }) => {
+        failure = error;
+      },
+    });
+    for await (const part of result.stream) {
+      if (part.type === "text-delta") {
+        this.reply.text(refs.push(part.text), part.text);
+      } else if (part.type === "text-end") {
+        this.reply.text(refs.end(), "");
+        this.reply.endText();
+      } else if (part.type === "finish-step") {
+        const { inputTokens, inputTokenDetails, outputTokens } = part.usage;
+        this.#usage.input += inputTokens ?? 0;
+        this.#usage.cacheRead += inputTokenDetails.cacheReadTokens ?? 0;
+        this.#usage.cacheWrite += inputTokenDetails.cacheWriteTokens ?? 0;
+        this.#usage.output += outputTokens ?? 0;
+        if (part.finishReason === "content-filter") {
+          failure = new Error("The model declined to answer");
+        }
+      } else if (part.type === "tool-input-start" && part.toolName === "add_allergy") {
+        this.#unreadAllergyCalls.add(part.id);
+      } else if (part.type === "tool-call" && part.toolName === "add_allergy") {
+        const words = allergiesIn(part.input);
+        this.#allergiesHeard.push(...words);
+        if (words.length > 0) this.#unreadAllergyCalls.delete(part.toolCallId);
+        else this.#unreadAllergyCalls.add(part.toolCallId);
+      } else if (part.type === "tool-error" && part.toolName === "add_allergy") {
+        const done = this.reply.step(ALLERGY_STEP);
+        done({ status: "refused", outcome: "could not save it", code: "INVALID_INPUT" });
+      } else if (part.type === "error") {
+        failure = part.error;
+      } else if (part.type === "abort") {
+        failure = new Error(part.reason ?? "The model took too long");
+      }
+    }
+    if (failure) throw failure;
+  }
+
+  #tools() {
+    const viaMcp = <T extends ToolName>(name: T, input: ToolInput<T>) =>
+      this.#forModel(name, async () => {
+        const result = await this.#use(name, input);
+        return result.ok ? resultView(name, result.output) : refusalView(result.refusal);
+      });
+    const { search_restaurants, get_menu, track_order, cancel_order } = toolContract;
+    return {
+      search_restaurants: tool({
+        description: search_restaurants.description,
+        inputSchema: search_restaurants.input,
+        execute: (input) => viaMcp("search_restaurants", input),
+      }),
+      get_menu: tool({
+        description: get_menu.description,
+        inputSchema: get_menu.input,
+        execute: (input) => viaMcp("get_menu", input),
+      }),
+      add_to_cart: tool({
+        description:
+          "Add a dish to the ticket, change its quantity, remove it or swap it. The app refuses anything that breaks the user's diet, allergies, budget or delivery area. If it is refused for budget or for being from another restaurant, look for something that fits. If only this dish will do, say why in a few words and stop: the app asks the user itself.",
+        inputSchema: modelCartEdit,
+        execute: (input) =>
+          this.#forModel("add_to_cart", async () => {
+            const result = await this.#edit(input, await this.#cartVersion());
+            return result.ok
+              ? resultView("add_to_cart", result.output)
+              : refusalView(result.refusal);
+          }),
+      }),
+      track_order: tool({
+        description: track_order.description,
+        inputSchema: track_order.input,
+        execute: (input) => viaMcp("track_order", input),
+      }),
+      ...(asksToCancel(this.turn.text) && {
+        cancel_order: tool({
+          description: cancel_order.description,
+          inputSchema: cancel_order.input,
+          execute: (input) => viaMcp("cancel_order", input),
+        }),
+      }),
+      offer_order: tool({
+        description:
+          "Show the total of the current ticket and ask the user to approve it. Ends your turn. Not needed after a change to the ticket, because the app then asks by itself.",
+        inputSchema: z.object({}),
+        execute: async () => {
+          this.#offerRequested = true;
+          return "The app is asking the user now.";
+        },
+      }),
+      ...(this.turn.question?.kind !== "clarify" && {
+        ask_user: tool({
+          description:
+            "Ask one short question when different answers would lead to different food. Ends your turn, so write nothing else.",
+          inputSchema: z.object({
+            question: z.string().trim().min(1).max(200),
+            options: z
+              .array(z.string().trim().min(1).max(40))
+              .max(4)
+              .describe(
+                "Two to four short answers they can tap. Empty when any answer is possible",
+              ),
+          }),
+          execute: async (input) => {
+            this.#clarification = input;
+            return "Asked. Wait for the answer.";
+          },
+        }),
+      }),
+      remember: tool({
+        description:
+          "Save a lasting taste the user stated about themselves, e.g. 'likes very spicy food'. Never allergies or diet.",
+        inputSchema: z.object({ note: plainText(120).trim().min(3) }),
+        execute: ({ note }) =>
+          this.#forModel("remember", async () => {
+            const save = () => saveNote(this.deps.db, this.turn.userId, note);
+            await this.#save({ tool: "remember", label: "Made a note" }, save, () => note);
+            return "Saved.";
+          }),
+      }),
+      add_allergy: tool({
+        description:
+          "Add allergies the user says they have to their profile. From then on the app refuses dishes that list them.",
+        inputSchema: z.object({
+          allergens: z
+            .array(plainText(40).trim().min(1))
+            .min(1)
+            .max(20)
+            .describe("One food in each, e.g. 'peanut', 'kiwi'"),
+        }),
+        execute: ({ allergens }) =>
+          this.#forModel("add_allergy", () => this.#addAllergies(allergens)),
+      }),
+    };
+  }
+
+  /** Only ever adds. Taking an allergy off is a deliberate act on the profile page. */
+  async #addAllergies(raw: string[]): Promise<string> {
+    const saved = await this.#save(
+      ALLERGY_STEP,
+      () => addAllergens(this.deps.db, this.turn.userId, raw),
+      (profile) =>
+        `avoiding ${[...profile.allergens, ...profile.unverifiableAllergens].join(", ")}`,
+    );
+    const cart = await this.deps.toolbox.call("view_cart", {});
+    if (cart.ok) {
+      this.#setCart(cart.output);
+      this.reply.ticket({ kind: "cart", cart: cart.output });
+    }
+    const issues = cart.ok ? cart.output.issues.map((issue) => issue.message) : [];
+    return [
+      `Saved. Now refused: ${saved.allergens.join(", ") || "nothing"}. Tell them it is on their profile.`,
+      saved.unverifiableAllergens.length > 0 &&
+        `Restaurants do not list ${saved.unverifiableAllergens.join(", ")}, so say you cannot check for it.`,
+      ...issues.map((issue) => `Problem in the ticket: ${issue}`),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  // --- Shared plumbing --------------------------------------------------------
+
+  /**
+   * Runs one of the model's tools. Left to itself, the SDK hands the model the text of whatever was
+   * thrown, and the text of a failed query is the query and its values.
+   */
+  #forModel(name: string, job: () => Promise<string>): Promise<string> {
+    return this.#inOrder(async () => {
+      try {
+        return await job();
+      } catch (error) {
+        if (!this.deps.signal?.aborted) logUnexpected(`Genie's ${name}`, error);
+        return TOOL_BROKE;
+      }
+    });
+  }
+
+  /** What Genie saves about the user without an MCP tool still gets its line in the trace. */
+  async #save<T>(
+    step: Pick<StepData, "tool" | "label">,
+    job: () => Promise<T>,
+    outcome: (saved: T) => string,
+  ): Promise<T> {
+    const done = this.reply.step(step);
+    try {
+      const saved = await job();
+      done({ status: "done", outcome: outcome(saved) });
+      return saved;
+    } catch (error) {
+      done({ status: "refused", outcome: "could not save it", code: "INTERNAL" });
+      throw error;
+    }
+  }
+
+  #inOrder<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.#queue.then(job);
+    this.#queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Every tool call the user should know about goes through here, so the trace has no gaps. */
+  async #use<T extends ToolName>(
+    name: T,
+    input: ToolInput<T>,
+    options?: CallOptions,
+  ): Promise<ToolResult<T>> {
+    const done = this.reply.step({ tool: name, label: describeCall(name, input) });
+    this.#usage.calls += 1;
+    let result: ToolResult<T>;
+    try {
+      result = await this.deps.toolbox.call(name, input, options);
+    } catch (error) {
+      done({ status: "refused", outcome: "no answer", code: "INTERNAL" });
+      throw error;
+    }
+    if (result.ok) {
+      done({ status: "done", outcome: describeOutcome(name, result.output) });
+      this.#learn(name, result.output);
+    } else {
+      const { code, message } = result.refusal;
+      done({ status: "refused", outcome: message, code });
+    }
+    return result;
+  }
+
+  /** Takes from a result what the rest of the turn and the browser need. */
+  #learn(name: ToolName, output: unknown): void {
+    if (name === "search_restaurants") {
+      const { restaurants } = output as ToolOutput<"search_restaurants">;
+      for (const { dishes, ...restaurant } of restaurants) this.#learnDishes(restaurant, dishes);
+    } else if (name === "get_menu") {
+      const { restaurant, dishes } = output as ToolOutput<"get_menu">;
+      this.#learnDishes(restaurant, dishes);
+    } else if (name === "add_to_cart") {
+      const { change: _, ...cart } = output as ToolOutput<"add_to_cart">;
+      this.#setCart(cart);
+      this.#cartChanged = true;
+      this.#blocked = null;
+      this.reply.ticket({ kind: "cart", cart });
+    } else if (name === "track_order" || name === "cancel_order") {
+      this.#showOrder(output as Order);
+    }
+  }
+
+  #learnDishes(restaurant: Restaurant, dishes: Dish[]): void {
+    for (const dish of dishes) {
+      this.#known.set(dish.dish_id, dish);
+      this.#cards.set(dish.dish_id, {
+        ...dish,
+        restaurant_id: restaurant.restaurant_id,
+        restaurant_name: restaurant.name,
+      });
+    }
+  }
+
+  #setCart(cart: Cart): void {
+    this.#cart = cart;
+    for (const item of cart.items) {
+      this.#known.set(item.dish_id, { name: item.name, price: item.unit_price });
+    }
+  }
+
+  #showOrder(order: Order): void {
+    this.reply.ticket({ kind: "order", order });
+    this.reply.data("order", { order_id: order.order_id });
+  }
+
+  /** The dishes the reply talks about, as rows the user can add. The ticket shows its own. */
+  #showDishes(): void {
+    const onTicket = new Set(this.#cart?.items.map((item) => item.dish_id));
+    const dishes = [...this.#mentioned]
+      .filter((id) => !onTicket.has(id))
+      .flatMap((id) => this.#cards.get(id) ?? [])
+      .slice(0, MAX_CARDS);
+    if (dishes.length > 0) this.reply.data("dishes", { dishes });
+  }
+
+  #recallShownDishes(): KnownDishes {
+    const shown: KnownDishes = new Map();
+    for (const message of this.turn.history.slice(-6)) {
+      for (const part of message.parts) {
+        if (part.type !== "data-dishes") continue;
+        for (const dish of part.data.dishes) {
+          shown.set(dish.dish_id, dish);
+          this.#known.set(dish.dish_id, dish);
+          this.#cards.set(dish.dish_id, dish);
+        }
+      }
+    }
+    return shown;
+  }
+
+  #stepAside(reason: "unavailable" | "limit"): null {
+    this.reply.say(reason === "limit" ? this.#lines.limit : this.#lines.offline);
+    this.reply.data("offline", { reason });
+    return null;
+  }
+}

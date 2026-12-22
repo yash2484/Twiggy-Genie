@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+
+  /* Shell and actions */
+  --color-leaf-950: oklch(0.24 0.045 158);
+  --color-leaf-900: oklch(0.3 0.06 157);
+  --color-leaf-800: oklch(0.37 0.08 155);
+  --color-leaf-700: oklch(0.44 0.1 153);
+  --color-leaf-200: oklch(0.88 0.05 152);
+  --color-leaf-100: oklch(0.94 0.028 152);
+  --color-leaf-50: oklch(0.97 0.014 152);
+
+  /* Neutrals lean slightly green so they sit with the shell */
+  --color-ground: oklch(0.975 0.005 155);
+  --color-surface: oklch(1 0 0);
+  --color-ink: oklch(0.23 0.025 160);
+  --color-ink-soft: oklch(0.45 0.022 160);
+  --color-line: oklch(0.9 0.01 158);
+  --color-line-strong: oklch(0.8 0.015 158);
+
+  /* The order pad. Used only on the ticket */
+  --color-canary: oklch(0.955 0.085 101);
+  --color-canary-edge: oklch(0.86 0.12 97);
+  --color-pink: oklch(0.905 0.06 4);
+  --color-pink-edge: oklch(0.79 0.1 4);
+  --color-carbon: oklch(0.35 0.125 266);
+  --color-carbon-soft: oklch(0.45 0.1 266);
+
+  /* Food marks and states */
+  --color-veg: oklch(0.52 0.15 146);
+  --color-egg: oklch(0.62 0.13 75);
+  --color-nonveg: oklch(0.43 0.12 38);
+  --color-danger: oklch(0.5 0.185 27);
+  --color-danger-soft: oklch(0.955 0.025 27);
+  --color-caution: oklch(0.48 0.1 70);
+  --color-caution-soft: oklch(0.96 0.045 90);
+
+  --radius-control: 0.625rem;
+  --radius-panel: 0.875rem;
+
+  --shadow-lift: 0 1px 2px oklch(0.3 0.04 158 / 0.08), 0 6px 20px -8px oklch(0.3 0.04 158 / 0.18);
+  --shadow-sheet: 0 -8px 32px -8px oklch(0.3 0.04 158 / 0.28);
+
+  --ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-stamp: stamp 260ms var(--ease-out-strong) both;
+  --animate-second-copy: second-copy 420ms var(--ease-out-strong) both;
+  --animate-tear-off: tear-off 520ms var(--ease-out-strong) both;
+
+  @keyframes stamp {
+    from {
+      transform: rotate(-9deg) scale(1.5);
+      filter: blur(3px);
+      opacity: 0.2;
+    }
+  }
+  @keyframes second-copy {
+    from {
+      transform: translateY(-14px) rotate(-1.6deg);
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(-20px);
+    }
+  }
+  @keyframes tear-off {
+    from {
+      transform: translateY(0);
+    }
+    40% {
+      transform: translateY(-6px) rotate(0.4deg);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.15;
+    font-weight: 650;
+    font-stretch: 104%;
+    letter-spacing: -0.01em;
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-leaf-700);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-leaf-200);
+    color: var(--color-leaf-950);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-leaf-700);
+  }
+  /* Transitions are state feedback only, so reduced motion simply turns them off. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --default-transition-duration: 0ms;
+    }
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+/* Prices, times and quantities line up in columns. */
+@utility numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Condensed cut of the same family for tickets and dense data. */
+@utility narrow {
+  font-stretch: 84%;
+}
+
+/* A slip torn off the pad: small perforation bites along the top and bottom edges. */
+@utility perforated {
+  --bite: 5px;
+  --pitch: 15px;
+  mask:
+    radial-gradient(circle at 50% 0, transparent var(--bite), black calc(var(--bite) + 0.5px)) top /
+    var(--pitch) 51% repeat-x,
+    radial-gradient(circle at 50% 100%, transparent var(--bite), black calc(var(--bite) + 0.5px))
+    bottom / var(--pitch) 51% repeat-x;
+}

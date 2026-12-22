@@ -1,0 +1,29 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+
+# env files: only the template is committed
+.env*
+!.env.example
+
+# deploy
+.vercel
+
+# local tool state
+.claude/settings.local.json
+.playwright-mcp/
+
+# misc
+.DS_Store
+*.pem
+*.log

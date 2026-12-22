@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "asked_model" boolean DEFAULT false NOT NULL;
