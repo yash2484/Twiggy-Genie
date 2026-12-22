@@ -7,7 +7,7 @@ import { displayName } from "@/contract/text";
 import { getDb } from "../db/client";
 import * as schema from "../db/schema";
 import { env } from "../env";
-import { withoutQueryValues } from "../errors";
+import { logUnexpected, withoutQueryValues } from "../errors";
 import { adoptGuest } from "./guests";
 
 async function checkName(user: { name?: string }) {
@@ -31,9 +31,12 @@ function createAuth() {
     // emails and password hashes. The route catches what it throws and logs it without them.
     onAPIError: { throw: true },
     logger: {
-      log: (level, message) => {
-        if (level === "error")
-          console.error(`Auth: ${String(message).split("\n")[0]?.slice(0, 200)}`);
+      log: (level, ...logged: unknown[]) => {
+        if (level !== "error") return;
+        // Some failures reach only this logger. A sign-up that cannot be saved is one.
+        const error = logged.find((item) => item instanceof Error);
+        if (error) logUnexpected("accounts", error);
+        else console.error(`Auth: ${String(logged[0]).split("\n")[0]?.slice(0, 200)}`);
       },
     },
     plugins: [
