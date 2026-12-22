@@ -81,7 +81,7 @@ export const LINES: Record<Language, Lines> = {
     allergyNotSaved:
       "I could not save that allergy, so dishes with it are not ruled out yet. Please add it on your profile before you order.",
     questionNotSaved:
-      "I could not save that question, so an answer to it will not count. Please ask me again.",
+      "That question may not have been saved. If I do not act on your answer, please ask me again.",
     yes: { place: "Yes, place it", goAhead: "Yes, go ahead" },
     no: "No thanks",
   },
@@ -115,7 +115,7 @@ export const LINES: Record<Language, Lines> = {
     allergyNotSaved:
       "Yeh allergy save nahi ho payi, isliye woh dishes abhi hati nahi hain. Order karne se pehle ise apni profile mein add kar lijiye.",
     questionNotSaved:
-      "Yeh sawaal save nahi ho paya, isliye iska jawab count nahi hoga. Ek baar phir puchh lijiye.",
+      "Shayad yeh sawaal save nahi hua. Agar aapke jawab par kuch na ho, toh ek baar phir puchh lijiye.",
     yes: { place: "Haan, order kar do", goAhead: "Haan, kar do" },
     no: "Nahi",
   },
