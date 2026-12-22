@@ -8,7 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { api } from "@/client/api";
 import { useProfile } from "@/client/profile-context";
 import type { ToolOutput } from "@/contract/tools";
-import { DishRow } from "../food/dish-row";
+import { TicketDish } from "../food/dish-row";
 import { allergenWord, DIET_WORDS, listWords } from "../food/format";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -121,7 +121,7 @@ export function Explore() {
                 </div>
                 <ul className="grid gap-x-10 xl:grid-cols-2">
                   {restaurant.dishes.slice(0, 2).map((dish) => (
-                    <DishRow key={dish.dish_id} dish={dish} avoid={data.applied.allergens} />
+                    <TicketDish key={dish.dish_id} dish={dish} avoid={data.applied.allergens} />
                   ))}
                 </ul>
                 <Link

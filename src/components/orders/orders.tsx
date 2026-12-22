@@ -74,6 +74,9 @@ export function Orders() {
   );
 }
 
+const describeLine = (item: Order["items"][number]) =>
+  `${item.quantity} × ${item.name}${item.for ? ` for ${item.for}` : ""}`;
+
 function OrderRow({ order }: { order: Order }) {
   const { showOrder } = useTicket();
   const active = order.next_status !== null;
@@ -82,9 +85,7 @@ function OrderRow({ order }: { order: Order }) {
       <div className="min-w-0 flex-1">
         <h2 className="text-xl">{order.restaurant_name}</h2>
         <p className="numeric mt-1 text-ink-soft">{day.format(new Date(order.placed_at))}</p>
-        <p className="mt-2">
-          {order.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")}
-        </p>
+        <p className="mt-2">{order.items.map(describeLine).join(", ")}</p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
         <span className="numeric font-semibold text-lg leading-none">{price(order.total)}</span>

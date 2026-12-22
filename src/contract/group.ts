@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { City } from "@/domain/cities";
 import {
   cartItemSchema,
   dishIdSchema,
@@ -57,7 +58,7 @@ export const hostGroupSchema = z.object({
 /** Everything a friend may know. It has nothing about the host's own dishes or other friends. */
 export const joinedGroupSchema = z.object({
   state: z.enum(["open", "ordered"]),
-  host_name: z.string(),
+  host_name: z.string().nullable().describe("Null when the host is a guest, who has no name"),
   restaurant: restaurantSchema
     .nullable()
     .describe("Null while the host's cart is empty. Travel time is to the host"),
@@ -72,6 +73,12 @@ export const joinedGroupSchema = z.object({
     .nullable(),
   warnings: z.array(z.string()).describe("Allergies of the caller that no label covers"),
 });
+
+/** What someone sees before they have signed in or set food rules. */
+export interface Invitation {
+  host_name: string | null;
+  restaurant: { name: string; city: City } | null;
+}
 
 export type JoinInput = z.input<typeof joinInputSchema>;
 export type PickInput = z.input<typeof pickInputSchema>;

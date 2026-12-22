@@ -87,7 +87,7 @@ claude mcp add --transport http twiggy http://localhost:3000/mcp \
 | Hinglish and Hindi replies, and starters that follow the time of day | Done, replies not yet judged with a real model |
 | Voice: speak a message, and hear the answer                          | Done, in browsers with speech recognition      |
 | Suggestions that follow the weather in the city                      | Done                                           |
-| Group orders                                                         | Not started                                    |
+| Group orders: friends add their own dishes from a link               | Done                                           |
 
 ## Evals
 

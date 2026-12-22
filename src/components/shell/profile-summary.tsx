@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Allergen } from "@/domain/allergens";
 import type { City } from "@/domain/cities";
 import type { Diet } from "@/domain/diet";
+import { withReturn } from "../account/return-path";
 import { allergenWord, DIET_WORDS, price } from "../food/format";
 
 export interface ProfileFacts {
@@ -17,7 +18,14 @@ export interface ProfileFacts {
 }
 
 /** The rules every search and order is held to, always in view because they always apply. */
-export function ProfileSummary({ profile }: { profile: ProfileFacts }) {
+export function ProfileSummary({
+  profile,
+  returnTo = "/",
+}: {
+  profile: ProfileFacts;
+  /** Where saving a change leads. */
+  returnTo?: string;
+}) {
   const avoid = [...profile.allergens.map(allergenWord), ...profile.unverifiableAllergens];
   const facts = [
     DIET_WORDS[profile.diet],
@@ -26,7 +34,7 @@ export function ProfileSummary({ profile }: { profile: ProfileFacts }) {
   ].filter(Boolean);
   return (
     <Link
-      href="/profile"
+      href={withReturn("/profile", returnTo)}
       className="flex min-w-0 items-center gap-2.5 rounded-control border border-white/15 px-3 py-1.5 text-sm text-white leading-tight transition-colors hover:border-white/35 hover:bg-white/8 focus-visible:outline-canary"
     >
       <span className="min-w-0">

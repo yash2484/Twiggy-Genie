@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import {
+  type Invitation,
   type JoinedGroup,
   type JoinInput,
   MAX_FRIEND_NAME,
@@ -71,6 +72,20 @@ export async function viewJoinedGroup(ctx: CommerceContext, code: string): Promi
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+/** For someone who is not signed in yet. Holding the code is what makes them invited. */
+export async function findInvitation(
+  { db, now }: Pick<CommerceContext, "db" | "now">,
+  code: string,
+): Promise<Invitation | null> {
+  const group = await findGroup(db, code, now());
+  if (!group?.isOpen) return null;
+  const restaurant = group.restaurantId ? await requireRestaurant(db, group.restaurantId) : null;
+  return {
+    host_name: hostNameOf(group),
+    restaurant: restaurant && { name: restaurant.name, city: restaurant.city },
+  };
 }
 
 /** Joining again only changes the name. No food changes, so an open quote stays valid. */
@@ -269,8 +284,7 @@ async function checkPick(
 
 // --- What the friend sees -----------------------------------------------------
 
-const hostNameOf = ({ hostName, hostIsGuest }: SharedGroup) =>
-  hostIsGuest ? "A friend" : hostName;
+const hostNameOf = ({ hostName, hostIsGuest }: SharedGroup) => (hostIsGuest ? null : hostName);
 
 async function openView(
   db: DbExecutor,

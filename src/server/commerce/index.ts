@@ -10,7 +10,7 @@ import { searchRestaurants } from "./search";
 export { cartVersion } from "./cart";
 export type { CommerceContext } from "./context";
 export { closeGroup, openGroup, removeFriend, viewGroup } from "./group";
-export { joinGroup, pickDish, viewJoinedGroup } from "./join";
+export { findInvitation, joinGroup, pickDish, viewJoinedGroup } from "./join";
 export { listOrders } from "./orders";
 
 /**

@@ -1,4 +1,3 @@
-import { Bike, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Cart, Order, Quote } from "@/contract/tools";
 import { clockTime, price } from "../food/format";
@@ -6,7 +5,9 @@ import { VegMark } from "../food/veg-mark";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Stepper } from "../ui/stepper";
+import { ownTotal } from "./by-person";
 import { OrderTimeline } from "./order-timeline";
+import { Eta, Lines, Problem, Slip, Total, Warnings } from "./slip";
 
 /** What the pad is showing. The parent owns every transition; this file only draws them. */
 export type TicketState =
@@ -33,60 +34,76 @@ interface TicketProps extends TicketActions {
   busy: boolean;
   /** The last refusal, in the server's own words. */
   problem: string | null;
+  /** Sharing the ticket with friends, which is only possible while it can still change. */
+  friends?: ReactNode;
 }
 
-export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
+export function Ticket({ state, busy, problem, friends, ...actions }: TicketProps) {
   switch (state.kind) {
     case "empty":
       return (
-        <Slip tone="canary" title="Ticket">
+        <Slip title="Ticket">
           <div className="flex min-h-44 flex-col justify-center gap-1.5 text-carbon">
             <p className="font-semibold text-xl leading-tight">Nothing on it yet</p>
             <p className="text-carbon-soft">
               Add a dish or ask Genie. Nothing is ordered until you say yes.
             </p>
           </div>
+          {friends}
         </Slip>
       );
 
     case "draft": {
       const { cart, voided } = state;
       const blocked = cart.issues.length > 0;
+      const mine = cart.items.filter((item) => !item.for);
+      const theirs = cart.items.filter((item) => item.for);
       return (
         <Slip
-          tone="canary"
           title={cart.restaurant?.name ?? "Ticket"}
           aside={cart.eta_minutes === null ? null : <Eta minutes={cart.eta_minutes} />}
         >
           {voided && <VoidStamp total={voided.total} />}
-          <ul className="divide-y divide-dashed divide-carbon/25">
-            {cart.items.map((item) => (
-              <li key={item.dish_id} className="flex items-start gap-3 py-3 first:pt-0">
-                <VegMark type={item.veg_type} className="mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium leading-snug">{item.name}</p>
-                  <p className="numeric mt-0.5 text-carbon-soft text-sm">
-                    {price(item.unit_price)} each
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <span className="numeric font-semibold leading-snug">
-                    {price(item.line_total)}
-                  </span>
-                  <Stepper
-                    tone="carbon"
-                    itemName={item.name}
-                    quantity={item.quantity}
-                    disabled={busy}
-                    onChange={(quantity) => actions.onQuantity(item.dish_id, quantity)}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
+          {mine.length > 0 && (
+            <ul className="divide-y divide-dashed divide-carbon/25">
+              {mine.map((item) => (
+                <li key={item.dish_id} className="flex items-start gap-3 py-3 first:pt-0">
+                  <VegMark type={item.veg_type} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium leading-snug">{item.name}</p>
+                    <p className="numeric mt-0.5 text-carbon-soft text-sm">
+                      {price(item.unit_price)} each
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span className="numeric font-semibold leading-snug">
+                      {price(item.line_total)}
+                    </span>
+                    <Stepper
+                      tone="carbon"
+                      itemName={item.name}
+                      quantity={item.quantity}
+                      disabled={busy}
+                      onChange={(quantity) => actions.onQuantity(item.dish_id, quantity)}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {theirs.length > 0 && (
+            <div
+              className={cn(
+                "pb-3",
+                mine.length > 0 && "border-carbon/25 border-t border-dashed pt-3.5",
+              )}
+            >
+              <Lines items={theirs} />
+            </div>
+          )}
           <Total amount={cart.total} note={budgetNote(cart)} />
           {cart.issues.map((issue) => (
-            <Problem key={`${issue.code}-${issue.dish_id}`}>{issue.message}</Problem>
+            <Problem key={`${issue.code}-${issue.message}`}>{issue.message}</Problem>
           ))}
           <Warnings items={cart.warnings} />
           {problem && <Problem>{problem}</Problem>}
@@ -99,6 +116,7 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
           >
             Review order for {price(cart.total)}
           </Button>
+          {friends}
         </Slip>
       );
     }
@@ -106,12 +124,8 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
     case "quoted": {
       const { quote } = state;
       return (
-        <Slip
-          tone="canary"
-          title={quote.restaurant.name}
-          aside={<Eta minutes={quote.eta_minutes} />}
-        >
-          <QuotedLines quote={quote} />
+        <Slip title={quote.restaurant.name} aside={<Eta minutes={quote.eta_minutes} />}>
+          <Lines items={quote.items} />
           <Total amount={quote.total} note="No delivery fee or extra charges" />
           <QuoteStamp quote={quote} />
           <Delivery quote={quote} />
@@ -145,7 +159,7 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
             aside={<Eta minutes={quote.eta_minutes} />}
           >
             <p className="mb-3 text-carbon">{secondCopyReason(quote, limit)}</p>
-            <QuotedLines quote={quote} />
+            <Lines items={quote.items} />
             <Total amount={quote.total} note="Nothing has been ordered yet" />
             <QuoteStamp quote={quote} />
             <Delivery quote={quote} />
@@ -176,18 +190,11 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
       const { order, cartWaiting } = state;
       const over = order.status === "DELIVERED" || order.status === "CANCELLED";
       return (
-        <Slip tone="canary" title={order.restaurant_name} className="motion-safe:animate-tear-off">
+        <Slip title={order.restaurant_name} className="motion-safe:animate-tear-off">
           <OrderTimeline order={order} />
-          <ul className="mt-4 border-carbon/25 border-t border-dashed pt-3 text-sm">
-            {order.items.map((item) => (
-              <li key={item.dish_id} className="flex justify-between gap-3 py-0.5">
-                <span>
-                  <span className="numeric font-semibold">{item.quantity} ×</span> {item.name}
-                </span>
-                <span className="numeric">{price(item.line_total)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-4 border-carbon/25 border-t border-dashed pt-3.5 text-sm">
+            <Lines items={order.items} />
+          </div>
           <Total amount={order.total} note={null} />
           {problem && <Problem>{problem}</Problem>}
           {over ? (
@@ -215,77 +222,6 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
       );
     }
   }
-}
-
-function Slip({
-  tone,
-  title,
-  aside,
-  className,
-  children,
-}: {
-  tone: "canary" | "pink";
-  title: string;
-  aside?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    // The shadow sits on a wrapper because the mask that cuts the perforations would clip it.
-    <div className="drop-shadow-[0_6px_10px_oklch(0.3_0.04_158/0.14)]">
-      <section
-        aria-label="Your ticket"
-        className={cn(
-          "perforated relative px-5 pt-6 pb-7 text-carbon",
-          tone === "canary" ? "bg-canary" : "bg-pink",
-          className,
-        )}
-      >
-        <header className="mb-4 flex items-baseline justify-between gap-3 border-carbon/70 border-b-2 pb-2.5">
-          <h2 className="text-xl">{title}</h2>
-          {aside}
-        </header>
-        {children}
-      </section>
-    </div>
-  );
-}
-
-function Eta({ minutes }: { minutes: number }) {
-  return (
-    <span className="numeric narrow inline-flex shrink-0 items-center gap-1.5 font-semibold">
-      <Bike aria-hidden size={17} />
-      {minutes} min
-    </span>
-  );
-}
-
-function QuotedLines({ quote }: { quote: Quote }) {
-  return (
-    <ul className="space-y-2">
-      {quote.items.map((item) => (
-        <li key={item.dish_id} className="flex items-start gap-3">
-          <VegMark type={item.veg_type} className="mt-0.5" />
-          <span className="min-w-0 flex-1 leading-snug">
-            <span className="numeric font-semibold">{item.quantity} ×</span> {item.name}
-          </span>
-          <span className="numeric font-semibold leading-snug">{price(item.line_total)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Total({ amount, note }: { amount: number; note: string | null }) {
-  return (
-    <div className="mt-3 border-carbon/70 border-t pt-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold">Total</span>
-        <span className="numeric font-bold text-2xl leading-none">{price(amount)}</span>
-      </div>
-      {note && <p className="mt-1 text-carbon-soft text-sm">{note}</p>}
-    </div>
-  );
 }
 
 /** A quote is a stamp with a lapse time, because it stops being valid and the user should see when. */
@@ -323,33 +259,14 @@ function Delivery({ quote }: { quote: Quote }) {
   );
 }
 
-function Problem({ children }: { children: ReactNode }) {
-  return (
-    <p
-      role="alert"
-      className="mt-3 flex gap-2 rounded-control bg-danger-soft px-3 py-2 text-danger text-sm leading-snug"
-    >
-      <TriangleAlert aria-hidden size={16} className="mt-0.5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-function Warnings({ items }: { items: string[] }) {
-  return items.map((warning) => (
-    <p key={warning} className="mt-3 text-carbon-soft text-sm leading-snug">
-      {warning}
-    </p>
-  ));
-}
-
 function budgetNote(cart: Cart): string | null {
   const { limit, over_by, source } = cart.budget;
   if (limit === null) return null;
   const name = source === "request" ? "limit for this meal" : "budget";
+  const your = cart.items.some((item) => item.for) ? "your own" : "your";
   return over_by > 0
-    ? `${price(over_by)} over your ${price(limit)} ${name}`
-    : `${price(limit - cart.total)} left of your ${price(limit)} ${name}`;
+    ? `${price(over_by)} over ${your} ${price(limit)} ${name}`
+    : `${price(limit - ownTotal(cart.items))} left of ${your} ${price(limit)} ${name}`;
 }
 
 function secondCopyReason(quote: Quote, limit: number | null): string {
@@ -359,7 +276,7 @@ function secondCopyReason(quote: Quote, limit: number | null): string {
     return `This is above ₹2,000 and over your ${price(limit)} limit, so we ask twice.`;
   }
   if (overBudget) {
-    return `This is ${price(quote.total - limit)} over your ${price(limit)} limit, so we ask twice.`;
+    return `This is ${price(ownTotal(quote.items) - limit)} over your ${price(limit)} limit, so we ask twice.`;
   }
   return "Orders above ₹2,000 are confirmed twice.";
 }

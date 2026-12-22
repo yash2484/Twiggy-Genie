@@ -14,6 +14,8 @@ A host shares a link to their cart. Friends open it under their own account or g
 - **A friend sees their own dishes, the menu and the progress of the order.** Error messages follow the same rule. They do not name the host's city, for example.
 - **A link works for 24 hours, or until the host closes the group or orders.** When it runs out, the picks leave the cart too, so every dish on the cart belongs to someone who can still take it off. All dead links get the same answer.
 - **Members can still open the link after the order**, to see their dishes and follow the delivery. To everyone else it is dead.
+- **The link says who sent it before anyone signs in.** Someone new sees the host's name and the restaurant, then gives a name, a diet and allergies in one form, which makes them a guest. A guest host has no name, so the page says "your friend".
+- **The screens ask every four seconds while a group is open.** A pick can come from any phone, and the polls stop when the group ends. The host's ticket drops its quote as soon as it reads a cart with other dishes on it. The server refuses that quote either way.
 - **There is no new MCP tool.** Friends' dishes appear in `view_cart`, `preview_order` and the order with `for: "Asha"`.
 
 ## Why

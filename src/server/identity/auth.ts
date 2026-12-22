@@ -42,7 +42,16 @@ export function getAuth() {
   return instance;
 }
 
-export async function sessionUserId(headers: Headers): Promise<string | null> {
+/** Guests have no name. The one on their account was made up by the sign-in. */
+export async function sessionUser(
+  headers: Headers,
+): Promise<{ id: string; name: string | null } | null> {
   const session = await getAuth().api.getSession({ headers });
-  return session?.user.id ?? null;
+  if (!session) return null;
+  const { id, name, isAnonymous } = session.user;
+  return { id, name: isAnonymous ? null : name };
+}
+
+export async function sessionUserId(headers: Headers): Promise<string | null> {
+  return (await sessionUser(headers))?.id ?? null;
 }

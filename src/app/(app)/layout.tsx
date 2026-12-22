@@ -1,12 +1,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { profileFacts } from "@/app/profile-facts";
 import { ProfileProvider } from "@/client/profile-context";
 import { QueryProvider } from "@/client/providers";
 import { TicketProvider } from "@/client/ticket-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import type { Order } from "@/contract/tools";
-import { paiseToRupees } from "@/domain/money";
 import { listOrders } from "@/server/commerce";
 import { getDb } from "@/server/db/client";
 import { sessionUserId } from "@/server/identity/auth";
@@ -24,15 +24,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const row = await findProfile(getDb(), userId);
   if (!row) redirect("/welcome/profile");
 
-  const profile = {
-    city: row.city,
-    area: row.addressLine,
-    diet: row.diet,
-    allergens: row.allergens,
-    unverifiableAllergens: row.unverifiableAllergens,
-    version: row.version,
-    budget: row.budgetPaise === null ? null : paiseToRupees(row.budgetPaise),
-  };
+  const profile = profileFacts(row);
   return (
     <QueryProvider>
       <ProfileProvider profile={profile}>

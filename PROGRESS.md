@@ -4,16 +4,6 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-<<<<<<< HEAD
-
-| Phase                             | Gate             | What is missing                                                                                              |
-| --------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| 0. Baseline and seed              | **INCONCLUSIVE** | CI has not run (nothing pushed), no independent check yet                                                    |
-| 1. Commerce rules, eval token     | **INCONCLUSIVE** | No independent check yet                                                                                     |
-| 2. Checkout and MCP               | **INCONCLUSIVE** | No independent check, and the live HTTPS run needs a deployment                                              |
-| 3. Genie                          | **INCONCLUSIVE** | Never run with a real model                                                                                  |
-| 4. Evals, deployment, walkthrough | Not started      | Model provider, Neon, Vercel                                                                                 |
-| =======                           |
 | Phase                             | Gate             | What is missing                                                                                              |
 | --------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | 0. Baseline and seed              | **FAIL**         | Lint failed on a clean checkout. Fixed, waiting for the re-check and CI                                      |
@@ -21,7 +11,6 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 | 2. Checkout and MCP               | **FAIL**         | A guest's quote could cross accounts. Fixed, waiting for the re-check. The live HTTPS run needs a deployment |
 | 3. Genie                          | **INCONCLUSIVE** | Never run with a real model                                                                                  |
 | 4. Evals, deployment, walkthrough | Not started      | Model provider, Neon, Vercel                                                                                 |
-> > > > > > > feat/phase-1-commerce-mcp
 
 The author's own checks are below. By the project's rules they are not a PASS.
 

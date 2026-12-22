@@ -16,11 +16,25 @@ const WAY_FORWARD: Partial<Record<string, { label: string; change: Partial<Edit>
   BUDGET_EXCEEDED: { label: "Go over my limit", change: { allow_over_budget: true } },
 };
 
-export function useAddDish(dish: Dish) {
+/** What a dish's control needs, whoever's list the dish goes on. */
+export interface AddDish {
+  quantity: number;
+  pending: boolean;
+  /** Why the last change was refused, and the one thing that would allow it, if there is one. */
+  refusal: { message: string; wayForward: { label: string; go: () => void } | null } | null;
+  add: () => void;
+  setQuantity: (quantity: number) => void;
+  dismiss: () => void;
+}
+
+/** Adds to the user's own ticket. */
+export function useAddDish(dish: Dish): AddDish {
   const { cart, editCart } = useTicket();
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<{ error: ApiError; edit: Edit } | null>(null);
-  const quantity = cart?.items.find((item) => item.dish_id === dish.dish_id)?.quantity ?? 0;
+  // A friend may have picked the same dish. Theirs is another line, and only they can change it.
+  const mine = cart?.items.find((item) => item.dish_id === dish.dish_id && !item.for);
+  const quantity = mine?.quantity ?? 0;
 
   async function send(edit: Edit) {
     setPending(true);
@@ -30,18 +44,21 @@ export function useAddDish(dish: Dish) {
     if (error) setRefusal({ error, edit });
   }
 
+  const next = refusal && WAY_FORWARD[refusal.error.code];
   return {
     quantity,
     pending,
-    refusal,
+    refusal: refusal && {
+      message: refusal.error.message,
+      wayForward: next
+        ? { label: next.label, go: () => send({ ...refusal.edit, ...next.change }) }
+        : null,
+    },
     add: () => send({ dish_id: dish.dish_id, quantity: 1 }),
     setQuantity: (next: number) => send({ dish_id: dish.dish_id, quantity: next, mode: "set" }),
-    retry: (change: Partial<Edit>) => refusal && send({ ...refusal.edit, ...change }),
     dismiss: () => setRefusal(null),
   };
 }
-
-export type AddDish = ReturnType<typeof useAddDish>;
 
 export function AddControl({ dish, state }: { dish: Dish; state: AddDish }) {
   if (state.quantity > 0) {
@@ -71,15 +88,14 @@ export function AddControl({ dish, state }: { dish: Dish; state: AddDish }) {
 
 export function RefusalNote({ state }: { state: AddDish }) {
   if (!state.refusal) return null;
-  const { error } = state.refusal;
-  const next = WAY_FORWARD[error.code];
+  const { message, wayForward } = state.refusal;
   return (
     <div role="alert" className="mt-3 rounded-control bg-caution-soft px-3.5 py-3 text-sm">
-      <p className="text-ink leading-snug">{error.message}</p>
+      <p className="text-ink leading-snug">{message}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {next && (
-          <Button size="sm" variant="secondary" onClick={() => state.retry(next.change)}>
-            {next.label}
+        {wayForward && (
+          <Button size="sm" variant="secondary" onClick={wayForward.go}>
+            {wayForward.label}
           </Button>
         )}
         <Button size="sm" variant="quiet" onClick={state.dismiss}>

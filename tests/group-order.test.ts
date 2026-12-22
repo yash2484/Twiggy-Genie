@@ -406,7 +406,7 @@ describe("privacy", () => {
       .update(users)
       .set({ name: "Guest", isAnonymous: true })
       .where(eq(users.id, host.userId));
-    expect((await guest(await newCustomer(db), code).view()).host_name).toBe("A friend");
+    expect((await guest(await newCustomer(db), code).view()).host_name).toBeNull();
   });
 
   it("keeps friends' names out of what Genie's model is told", async () => {

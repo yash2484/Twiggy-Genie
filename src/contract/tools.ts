@@ -326,6 +326,7 @@ export type ToolOutput<T extends ToolName> = z.output<(typeof toolContract)[T]["
 export type Restaurant = z.infer<typeof restaurantSchema>;
 export type Dish = z.infer<typeof dishSchema>;
 export type Cart = z.infer<typeof cartSchema>;
+export type CartItem = z.infer<typeof cartItemSchema>;
 export type Quote = z.infer<typeof quoteSchema>;
 export type Order = z.infer<typeof orderSchema>;
 export type Issue = z.infer<typeof issueSchema>;

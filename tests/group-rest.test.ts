@@ -203,7 +203,7 @@ describe("group orders over REST", () => {
     const [host, friend] = [api(hostSession), api(friendSession)];
     await host.add("D0001");
     const { code } = (await host.open()).body;
-    expect((await friend.joined(code)).body.host_name).toBe("A friend");
+    expect((await friend.joined(code)).body.host_name).toBeNull();
     const forged = api({ ...friendSession, origin: "https://evil.example" });
     expect((await forged.join(code, { name: "Mallory" })).status).toBe(403);
     expect((await friend.join(code, { name: "Asha" })).body.joined_as).toBe("Asha");

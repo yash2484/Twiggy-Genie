@@ -44,6 +44,13 @@ export const cart: Cart = {
   warnings: [],
 };
 
+/** Two people can have the same dish. Each copy belongs to whoever picked it. */
+export const sharedCart: Cart = {
+  ...cart,
+  items: [line(1), { ...line(2), for: "Asha" }, { ...lemonRice, for: "Asha" }],
+  total: 1258,
+};
+
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 export const quote = (quantity: number, stage: 1 | 2): Quote => ({

@@ -12,13 +12,20 @@ const STEP: Record<OrderStatus, { label: string; now: string }> = {
   CANCELLED: { label: "Cancelled", now: "Cancelled. Nothing will be delivered" },
 };
 
-export function OrderTimeline({ order }: { order: Order }) {
+export function OrderTimeline({
+  order,
+  to = "you",
+}: {
+  order: Pick<Order, "status" | "timeline">;
+  /** Who it is being delivered to. In a group order that is the host. */
+  to?: string;
+}) {
   const steps = order.timeline;
   const current = steps.findLastIndex((step) => step.reached);
   return (
     <div>
       <p role="status" className="font-semibold text-lg leading-tight">
-        {STEP[order.status].now}
+        {order.status === "OUT_FOR_DELIVERY" ? `On the way to ${to}` : STEP[order.status].now}
       </p>
       <ol className="mt-3">
         {steps.map((step, index) => {

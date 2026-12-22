@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { friendNameSchema } from "@/contract/group";
 import { cartItemSchema } from "@/contract/tools";
+import { findInvitation } from "@/server/commerce";
 import { carts, groupPicks, groups, orders, profiles, restaurants } from "@/server/db/schema";
 import { type Customer, newCustomer, newRestaurant, seedCatalogue } from "./support/commerce";
 import { createTestDb, warmPool } from "./support/db";
@@ -140,6 +141,33 @@ describe("joining a group", () => {
     expect((await refusalOf(friend.join("Asha"))).code).toBe("PROFILE_REQUIRED");
     expect((await refusalOf(friend.view())).code).toBe("PROFILE_REQUIRED");
     expect((await group.view())?.members).toEqual([]);
+  });
+});
+
+describe("the invitation, before signing in", () => {
+  const invitation = (code: string, at = new Date()) => findInvitation({ db, now: () => at }, code);
+
+  it("names the host and the restaurant, and nothing about the host's food or address", async () => {
+    const { host, group, code } = await sharedCart();
+    const [restaurant] = await db
+      .select({ name: restaurants.name, city: restaurants.city })
+      .from(restaurants)
+      .innerJoin(carts, eq(carts.restaurantId, restaurants.id))
+      .where(eq(carts.userId, host.userId));
+    const seen = await invitation(code);
+    expect(seen).toEqual({ host_name: expect.any(String), restaurant });
+
+    await group.close();
+    expect(await invitation(code)).toBeNull();
+  });
+
+  it("says nothing for a code that is unknown, malformed, out of date or used up", async () => {
+    const { host, code } = await sharedCart();
+    expect(await invitation(code, new Date(Date.now() + (DAY + 60) * 1000))).toBeNull();
+    expect(await invitation("A".repeat(22))).toBeNull();
+    expect(await invitation("\u0000")).toBeNull();
+    await place(host);
+    expect(await invitation(code)).toBeNull();
   });
 });
 

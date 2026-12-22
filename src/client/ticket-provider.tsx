@@ -13,7 +13,10 @@ import {
 import type { TicketActions, TicketState } from "@/components/ticket/ticket";
 import type { Cart, Order, Quote, ToolInput } from "@/contract/tools";
 import { ApiError, api } from "./api";
+import { CART_KEY, GROUP_KEY } from "./keys";
 import { placeOrder } from "./place-order";
+import { sameDishes } from "./same-dishes";
+import { GROUP_POLL_MS, useOpenGroup } from "./use-group";
 import { orderKey, useLiveOrder } from "./use-live-order";
 
 type CartEdit = ToolInput<"add_to_cart">;
@@ -44,8 +47,6 @@ export function useTicket(): TicketContextValue {
   return value;
 }
 
-const CART_KEY = ["cart"];
-
 /**
  * Owns what the ticket shows. The server owns whether any of it is allowed: every action here is a
  * request, and the ticket moves on only when the server's answer says so.
@@ -59,6 +60,7 @@ export function TicketProvider({
 }) {
   const queryClient = useQueryClient();
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [quotedAt, setQuotedAt] = useState(0);
   /** The user went back to the cart. The quote still counts until they change something. */
   const [editing, setEditing] = useState(false);
   const [voided, setVoided] = useState<{ total: number } | null>(null);
@@ -67,15 +69,21 @@ export function TicketProvider({
   const [orderInFront, setOrderInFront] = useState(false);
   const [reveals, setReveals] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  /** An order was just placed from this cart, and we have not read what is left of it. */
+  const [cartInDoubt, setCartInDoubt] = useState(false);
 
-  const { data: cart, isFetching: cartIsStale } = useQuery({
+  const group = useOpenGroup();
+  const { data: cart, dataUpdatedAt: cartReadAt } = useQuery({
     queryKey: CART_KEY,
     queryFn: api.cart,
+    refetchInterval: group ? GROUP_POLL_MS : false,
   });
   const order = useLiveOrder(orderId, activeOrder);
 
   const applyCart = useCallback(
-    (next: Cart) => {
+    async (next: Cart) => {
+      // A poll that left before this edit would bring the old cart back.
+      await queryClient.cancelQueries({ queryKey: CART_KEY });
       queryClient.setQueryData(CART_KEY, next);
       setProblem(null);
       setVoided(quote && next.items.length > 0 ? { total: quote.total } : null);
@@ -86,13 +94,27 @@ export function TicketProvider({
     [queryClient, quote],
   );
 
-  const applyQuote = useCallback((next: Quote) => {
-    setQuote(next);
+  const applyQuote = useCallback(
+    async (next: Quote) => {
+      // Only a cart read after the quote can say that it no longer counts.
+      await queryClient.cancelQueries({ queryKey: CART_KEY });
+      setQuote(next);
+      setQuotedAt(Date.now());
+      setEditing(false);
+      setOrderInFront(false);
+      setVoided(null);
+      setProblem(null);
+    },
+    [queryClient],
+  );
+
+  // A friend's pick changes the cart from outside this page, and voids the quote like any edit.
+  useEffect(() => {
+    if (!quote || !cart || cartReadAt <= quotedAt || sameDishes(quote.items, cart.items)) return;
+    setVoided(cart.items.length > 0 ? { total: quote.total } : null);
+    setQuote(null);
     setEditing(false);
-    setOrderInFront(false);
-    setVoided(null);
-    setProblem(null);
-  }, []);
+  }, [quote, quotedAt, cart, cartReadAt]);
 
   const applyOrder = useCallback(
     (next: Order) => {
@@ -102,7 +124,11 @@ export function TicketProvider({
       setQuote(null);
       setVoided(null);
       setProblem(null);
-      void queryClient.invalidateQueries({ queryKey: CART_KEY });
+      setCartInDoubt(true);
+      void queryClient
+        .invalidateQueries({ queryKey: CART_KEY })
+        .finally(() => setCartInDoubt(false));
+      void queryClient.invalidateQueries({ queryKey: GROUP_KEY });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
     [queryClient],
@@ -211,7 +237,7 @@ export function TicketProvider({
   const cartHasItems = cart !== undefined && cart.items.length > 0;
   const state: TicketState =
     order && (orderInFront || !cartHasItems) && !quote
-      ? { kind: "placed", order, cartWaiting: cartHasItems && !cartIsStale }
+      ? { kind: "placed", order, cartWaiting: cartHasItems && !cartInDoubt }
       : quote && !editing
         ? quote.stage === 2
           ? { kind: "second_copy", quote, limit: cart?.budget.limit ?? null }
