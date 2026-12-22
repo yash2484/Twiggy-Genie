@@ -251,6 +251,6 @@ Branch each change from integrated main after its predecessor. Target Dec 21–2
 7. Try an allergen trap and a planted restaurant instruction.
 8. Show a real failed eval, cause, change and rerun. Distinguish it from a fixture that cannot be fulfilled.
 
-## Approval requested
+## Decision status
 
-Recommend Option A with the ticket workflow, manual fallback and the gates above. Treat the profile budget as a cart-wide cap unless the user changes it explicitly in profile settings. A tighter request cap wins. Limit orders to the delivery city. Document both interpretations and revisit if the organizers clarify them. Implementation awaits approval.
+Yash approved Option A and the priority order. Start with the commerce and MCP contract, then the consumer interface and Genie. Treat the profile budget as a cart-wide cap unless the user changes it explicitly in profile settings. A tighter request cap wins. Limit orders to the delivery city. Document both interpretations and revisit if the organizers clarify them. Build kickoff, publication and deployment are separate from the stack decision.

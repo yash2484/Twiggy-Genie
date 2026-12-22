@@ -205,6 +205,6 @@ The eval runner should use each intent's full profile and expectation. Reporting
 8. Use seeded fixture IDs such as R001 and D0001 in contract tests because the README says automated tests use them.
 9. Keep an availability-aware eval score alongside the literal sample score. It makes impossible cases visible without pretending that an unavailable dish was successfully ordered.
 
-## Brief discrepancy to resolve
+## Submission deadline
 
-The supplied Round 2 brief says the submission deadline is Dec 27, 11:59 PM IST. The public rules page fetched during this evaluation says Dec 26, 11:59 PM IST. The rules page also describes the walkthrough as 15–20 minutes and says the live link must remain available until Jan 31. Until the dashboard confirms the later date, plan for Dec 26 and keep Dec 27 as recovery buffer only.
+Yash confirmed the signed-in AI Engineer / Build dashboard shows Sunday, 27 Dec 2026 at 11:59 PM IST. Use this track-specific deadline. The public rules page listed Dec 26; keep Dec 26 as the internal release target, leaving Dec 27 for recovery and submission. Keep the link live through Jan 31, 2027.
