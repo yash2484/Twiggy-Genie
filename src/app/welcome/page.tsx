@@ -23,7 +23,7 @@ export default function WelcomePage() {
           Sign in
         </Link>
       </header>
-      <main className="mx-auto grid max-w-6xl items-center gap-x-16 gap-y-14 px-5 pt-8 pb-20 sm:px-8 lg:min-h-[calc(100dvh-9rem)] lg:grid-cols-[minmax(0,1fr)_23rem] lg:pt-0">
+      <main className="mx-auto grid max-w-6xl items-center gap-x-16 gap-y-14 px-5 pt-8 pb-20 sm:px-8 lg:min-h-[calc(100dvh-9rem)] lg:grid-cols-[minmax(0,1fr)_23rem] lg:pt-0 lg:pb-4">
         <div className="max-w-xl">
           <h1 className="font-bold text-5xl leading-[1.02] sm:text-6xl">
             Say what you feel like eating.

@@ -424,7 +424,7 @@
     "download": "https://upload.wikimedia.org/wikipedia/commons/6/66/Pav_bhaji_2.jpg",
     "crop": {
       "x": 0.5,
-      "y": 0.34,
+      "y": 0.43,
       "zoom": 1
     }
   },
@@ -488,9 +488,9 @@
     "source": "https://commons.wikimedia.org/wiki/File:Upma_and_coconut-lentil_chutney_(1861299149).jpg",
     "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Upma_and_coconut-lentil_chutney_%281861299149%29.jpg/1280px-Upma_and_coconut-lentil_chutney_%281861299149%29.jpg",
     "crop": {
-      "x": 0.5,
-      "y": 0.5,
-      "zoom": 1
+      "x": 0.47,
+      "y": 0.75,
+      "zoom": 1.2
     }
   },
   "Rogan Josh": {
@@ -580,8 +580,8 @@
     "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Manchurian.jpg/1280px-Manchurian.jpg",
     "crop": {
       "x": 0.5,
-      "y": 0.5,
-      "zoom": 1
+      "y": 0.52,
+      "zoom": 1.15
     }
   },
   "Veg Thali (Coastal)": {
