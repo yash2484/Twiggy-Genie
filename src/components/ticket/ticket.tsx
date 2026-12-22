@@ -14,7 +14,8 @@ export type TicketState =
   | { kind: "draft"; cart: Cart; voided: { total: number } | null }
   | { kind: "quoted"; quote: Quote }
   | { kind: "second_copy"; quote: Quote; limit: number | null }
-  | { kind: "placed"; order: Order };
+  /** `cartWaiting`: a cart was started while this order is in front of it. */
+  | { kind: "placed"; order: Order; cartWaiting: boolean };
 
 export interface TicketActions {
   onQuantity: (dishId: string, quantity: number) => void;
@@ -23,6 +24,7 @@ export interface TicketActions {
   onEdit: () => void;
   onCancelOrder: (orderId: string) => void;
   onNewOrder: () => void;
+  onBackToCart: () => void;
 }
 
 interface TicketProps extends TicketActions {
@@ -171,7 +173,7 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
     }
 
     case "placed": {
-      const { order } = state;
+      const { order, cartWaiting } = state;
       const over = order.status === "DELIVERED" || order.status === "CANCELLED";
       return (
         <Slip tone="canary" title={order.restaurant_name} className="motion-safe:animate-tear-off">
@@ -190,7 +192,7 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
           {problem && <Problem>{problem}</Problem>}
           {over ? (
             <Button className="mt-4 w-full" onClick={actions.onNewOrder}>
-              Start a new ticket
+              {cartWaiting ? "Back to your cart" : "Start a new ticket"}
             </Button>
           ) : (
             order.cancellable && (
@@ -203,6 +205,11 @@ export function Ticket({ state, busy, problem, ...actions }: TicketProps) {
                 Cancel order
               </Button>
             )
+          )}
+          {cartWaiting && !over && (
+            <Button variant="carbon" className="mt-2 w-full" onClick={actions.onBackToCart}>
+              Back to your cart
+            </Button>
           )}
         </Slip>
       );

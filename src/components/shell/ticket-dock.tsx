@@ -52,13 +52,19 @@ function summary(state: TicketState): { label: string; amount: string; pink: boo
 
 /** Phones: a torn strip of the ticket above the tabs, which opens the whole thing. */
 export function TicketStrip() {
-  const { state } = useTicket();
+  const { state, reveals } = useTicket();
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = summary(state);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page should not open under the sheet
   useEffect(() => dialog.current?.close(), [pathname]);
+
+  useEffect(() => {
+    // On a wide screen the ticket is already in view, and a modal inside a hidden parent traps focus.
+    const sheet = dialog.current;
+    if (reveals > 0 && sheet?.parentElement?.offsetParent && !sheet.open) sheet.showModal();
+  }, [reveals]);
 
   return (
     <div className="lg:hidden">

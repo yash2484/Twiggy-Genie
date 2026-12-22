@@ -19,9 +19,9 @@ const STATES: [string, TicketState, string | null][] = [
   ],
   ["Quoted", { kind: "quoted", quote: quote(5, 1) }, null],
   ["Second copy", { kind: "second_copy", quote: quote(6, 2), limit: null }, null],
-  ["Placed", { kind: "placed", order: order("PREPARING") }, null],
-  ["Just placed", { kind: "placed", order: order("PLACED") }, null],
-  ["Cancelled", { kind: "placed", order: order("CANCELLED") }, null],
+  ["Placed", { kind: "placed", order: order("PREPARING"), cartWaiting: true }, null],
+  ["Just placed", { kind: "placed", order: order("PLACED"), cartWaiting: false }, null],
+  ["Cancelled", { kind: "placed", order: order("CANCELLED"), cartWaiting: false }, null],
 ];
 
 export function TicketGallery() {
@@ -40,6 +40,7 @@ export function TicketGallery() {
             onEdit={noop}
             onCancelOrder={noop}
             onNewOrder={noop}
+            onBackToCart={noop}
           />
         </div>
       ))}

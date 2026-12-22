@@ -75,18 +75,18 @@ export function Orders() {
 }
 
 function OrderRow({ order }: { order: Order }) {
-  const { applyOrder } = useTicket();
+  const { showOrder } = useTicket();
   const active = order.next_status !== null;
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-5">
-      <div className="min-w-0 flex-1 basis-72">
+    <li className="flex items-start justify-between gap-4 py-5 sm:gap-6">
+      <div className="min-w-0 flex-1">
         <h2 className="text-xl">{order.restaurant_name}</h2>
         <p className="numeric mt-1 text-ink-soft">{day.format(new Date(order.placed_at))}</p>
         <p className="mt-2">
           {order.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")}
         </p>
       </div>
-      <div className="flex flex-col items-end gap-2">
+      <div className="flex shrink-0 flex-col items-end gap-2">
         <span className="numeric font-semibold text-lg leading-none">{price(order.total)}</span>
         <span
           className={cn(
@@ -101,7 +101,7 @@ function OrderRow({ order }: { order: Order }) {
           {STATUS[order.status]}
         </span>
         {active && (
-          <Button variant="secondary" size="sm" onClick={() => applyOrder(order)}>
+          <Button variant="secondary" size="sm" onClick={() => showOrder(order)}>
             Show on ticket
           </Button>
         )}

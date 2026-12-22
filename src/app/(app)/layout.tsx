@@ -5,10 +5,18 @@ import { ProfileProvider } from "@/client/profile-context";
 import { QueryProvider } from "@/client/providers";
 import { TicketProvider } from "@/client/ticket-provider";
 import { AppShell } from "@/components/shell/app-shell";
+import type { Order } from "@/contract/tools";
 import { paiseToRupees } from "@/domain/money";
+import { listOrders } from "@/server/commerce";
 import { getDb } from "@/server/db/client";
 import { sessionUserId } from "@/server/identity/auth";
 import { findProfile } from "@/server/identity/profiles";
+
+/** The latest order, if it is still moving, so a reload keeps showing its progress. */
+async function orderOnItsWay(userId: string): Promise<Order | null> {
+  const [latest] = await listOrders({ db: getDb(), userId, now: () => new Date() });
+  return latest?.next_status ? latest : null;
+}
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const userId = await sessionUserId(await headers());
@@ -27,7 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <QueryProvider>
       <ProfileProvider profile={profile}>
-        <TicketProvider activeOrder={null}>
+        <TicketProvider activeOrder={await orderOnItsWay(userId)}>
           <AppShell profile={profile}>{children}</AppShell>
         </TicketProvider>
       </ProfileProvider>
