@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LOCALITIES } from "@/domain/localities";
-import { accessTokens } from "@/server/db/schema";
+import { listNotes, saveNote } from "@/server/agent/memory";
+import { accessTokens, users } from "@/server/db/schema";
 import { adoptGuest } from "@/server/identity/guests";
 import {
   addAllergens,
@@ -158,6 +160,20 @@ describe("a guest who signs in", () => {
       confirmation_id: quote.confirmation_id,
     });
     expect(refusal.code).toBe("CONFIRMATION_NOT_FOUND");
+  });
+
+  it("keeps their taste notes in a new account, and leaves those of an old one alone", async () => {
+    const guest = await newCustomer(db);
+    const account = randomUUID();
+    await db.insert(users).values({ id: account, name: "New", email: `${account}@example.test` });
+    await saveNote(db, guest.userId, "likes it hot");
+    await adoptGuest(db, { guestId: guest.userId, userId: account });
+    expect(await listNotes(db, account)).toMatchObject([{ note: "likes it hot" }]);
+
+    const second = await newCustomer(db);
+    await saveNote(db, second.userId, "hates it hot");
+    await adoptGuest(db, { guestId: second.userId, userId: account });
+    expect(await listNotes(db, account)).toMatchObject([{ note: "likes it hot" }]);
   });
 
   it("keeps their orders", async () => {

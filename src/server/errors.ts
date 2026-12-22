@@ -30,21 +30,25 @@ export function toErrorBody(error: unknown, where: string): ErrorBody {
 }
 
 /**
+ * The failed query inside an error, if there is one. Better Auth wraps Drizzle's error in one of its
+ * own, so this looks through every layer. It goes by the fields because a build can hold two copies
+ * of Drizzle, and `instanceof` knows only one.
+ */
+export function failedQuery(error: unknown): { cause: unknown; params: unknown[] } | null {
+  for (let layer = error; layer instanceof Error; layer = layer.cause) {
+    if (!("query" in layer && "params" in layer)) continue;
+    const params = Array.isArray(layer.params) ? layer.params : [];
+    return { cause: layer.cause, params: params.flat(Number.POSITIVE_INFINITY) };
+  }
+  return null;
+}
+
+/**
  * The same failure with nothing in it that a user gave us or that identifies them. A failed query
  * holds its parameters, which include emails, password hashes and session tokens.
- *
- * Better Auth wraps Drizzle's error in one of its own, so this looks through every layer. It goes by
- * the fields because a build can hold two copies of Drizzle, and `instanceof` knows only one.
  */
 function withoutValues(error: Error): Error {
-  let cause: unknown = error;
-  let params: unknown[] = [];
-  for (let layer: unknown = error; layer instanceof Error; layer = layer.cause) {
-    if (!("query" in layer && "params" in layer)) continue;
-    cause = layer.cause;
-    params = Array.isArray(layer.params) ? layer.params.flat(Number.POSITIVE_INFINITY) : [];
-    break;
-  }
+  const { cause, params } = failedQuery(error) ?? { cause: error, params: [] };
   if (!(cause instanceof Error)) return new Error("A database query failed.");
   const { message, stack = "" } = cause;
   const code = "code" in cause ? String(cause.code) : "";
@@ -70,11 +74,19 @@ function repeatsAValue(message: string, code: string, params: unknown[]): boolea
   );
 }
 
+const SECRETS = ["GENIE_API_KEY", "GENIE_FALLBACK_API_KEY", "BETTER_AUTH_SECRET", "DATABASE_URL"];
+
+/** A model provider can repeat the key it was sent, for example to say that it is wrong. */
+function withoutSecrets(text: string): string {
+  return SECRETS.reduce((rest, name) => {
+    const secret = process.env[name] ?? "";
+    return secret.length < 8 ? rest : rest.replaceAll(secret, `[${name}]`);
+  }, text);
+}
+
 export function logUnexpected(where: string, error: unknown): void {
-  console.error(
-    `Unexpected error in ${where}`,
-    error instanceof Error ? withoutValues(error).stack : typeof error,
-  );
+  const text = error instanceof Error ? withoutValues(error).stack : undefined;
+  console.error(`Unexpected error in ${where}`, withoutSecrets(text ?? typeof error));
 }
 
 /** For reads made by a page: Next.js logs everything about whatever a page throws. */

@@ -62,6 +62,7 @@ describe("readReply", () => {
     "yes...",
     "yes….",
     "yes…!",
+    "yes…।",
     "yes . . .",
     "yes,",
     "ok -",

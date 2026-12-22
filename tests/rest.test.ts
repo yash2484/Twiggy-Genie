@@ -278,6 +278,19 @@ describe("when the database goes away under a page", () => {
     expect(seen).toContain("Database error 42601");
   });
 
+  it("drops a key that a provider sends back in its error", () => {
+    vi.stubEnv("GENIE_API_KEY", "sk-test-canary-0123");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      logUnexpected("a test", new Error("Wrong key: sk-test-canary-0123"));
+      expect(inspect(log.mock.calls)).toContain("Wrong key: [GENIE_API_KEY]");
+      expect(inspect(log.mock.calls)).not.toContain("canary");
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps the names of tables, which say what went wrong", async () => {
     const read = db.execute(sql`select * from no_such_table where id = ${"user_private"}`);
     await expect(withoutQueryValues(read)).rejects.toThrow(
