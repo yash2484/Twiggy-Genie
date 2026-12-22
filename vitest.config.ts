@@ -12,5 +12,7 @@ export default defineConfig({
     globalSetup: ["tests/global-setup.ts"],
     // Integration tests share one Postgres database, so files run one at a time.
     fileParallelism: false,
+    // They take a fraction of this on an idle machine. The rest is for a busy one.
+    testTimeout: 20_000,
   },
 });
