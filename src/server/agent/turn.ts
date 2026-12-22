@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { hasToolCall, isStepCount, type LanguageModel, streamText, tool } from "ai";
+import { hasToolCall, isStepCount, type SystemModelMessage, streamText, tool } from "ai";
 import { z } from "zod";
 import type { SuggestedDish, TurnMetrics } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
+import { plainText } from "@/contract/text";
 import {
   type Cart,
   type Dish,
@@ -14,21 +15,21 @@ import {
   type ToolOutput,
   toolContract,
 } from "@/contract/tools";
-import { parseAllergens } from "@/domain/allergens";
+import { cartVersion } from "../commerce";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
 import { logUnexpected } from "../errors";
-import { findProfile, type Profile, saveProfile } from "../identity/profiles";
+import { addAllergens, findProfile } from "../identity/profiles";
 import { readReply } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
 import { DishRefs, type KnownDishes } from "./dish-refs";
-import { writeInstructions } from "./instructions";
+import { describeSituation, RULES } from "./instructions";
 import { LINES, readLanguage } from "./lines";
 import { listNotes, saveNote, usualDishes } from "./memory";
 import { refusalView, resultView } from "./model-view";
 import type { GenieModel } from "./models";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
-import { closeTurn, type OpenTurn, withinDailyLimits } from "./store";
+import { closeTurn, type OpenTurn, reserveModelTurn } from "./store";
 import type { Toolbox, ToolRefusal, ToolResult } from "./toolbox";
 import type { weatherIn } from "./weather";
 
@@ -47,11 +48,26 @@ type CartEdit = ToolInput<"add_to_cart">;
 type Unasked<T> = T extends unknown ? Omit<T, "askedIn"> : never;
 type Question = Unasked<OpenQuestion>;
 
+/** The tools come before this in a request, so the cache mark covers both. */
+const CACHED_RULES: SystemModelMessage = {
+  role: "system",
+  content: RULES,
+  providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
 const MAX_STEPS = 8;
+/** A reply is three sentences. The rest is room to think, and a ceiling on what a step can cost. */
+const MAX_OUTPUT_TOKENS = 8_000;
 const MAX_CARDS = 5;
 /** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
 const ASKS_TO_CANCEL =
   /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
+/** "Don't cancel it" and "cancel mat karo" ask for the opposite. */
+const ASKS_NOT_TO_CANCEL =
+  /(?<!\p{L})(do not|don['’]?t|never|not)( \p{L}+)? cancel\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
+
+export function asksToCancel(text: string): boolean {
+  return ASKS_TO_CANCEL.test(text.replace(ASKS_NOT_TO_CANCEL, " "));
+}
 
 /** The commands Genie's model may give. What it is refused matters more than what it gets. */
 const modelCartEdit = toolContract.add_to_cart.input.omit({
@@ -94,7 +110,14 @@ class Turn {
   readonly #lines: (typeof LINES)["english"];
   readonly #language: "english" | "hinglish";
   readonly #startedAt = performance.now();
-  readonly #usage = { model: null as string | null, input: 0, output: 0, calls: 0 };
+  readonly #usage = {
+    model: null as string | null,
+    input: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    calls: 0,
+  };
 
   readonly #cards = new Map<string, SuggestedDish>();
   readonly #known: KnownDishes = new Map();
@@ -122,6 +145,8 @@ class Turn {
     return {
       model: this.#usage.model,
       input_tokens: this.#usage.input,
+      cache_read_tokens: this.#usage.cacheRead,
+      cache_write_tokens: this.#usage.cacheWrite,
       output_tokens: this.#usage.output,
       tool_calls: this.#usage.calls,
       ms: Math.round(performance.now() - this.#startedAt),
@@ -149,9 +174,12 @@ class Turn {
 
   async #carryOut(question: Exclude<OpenQuestion, { kind: "clarify" }>): Promise<Question | null> {
     if (question.kind === "place_order") return this.#place(question.confirmationId);
+    // The yes was about the ticket they saw. If it has changed, try again without the permission,
+    // and Genie asks again with the new amounts if it is still needed.
+    const unchanged = (await cartVersion(this.deps.db, this.turn.userId)) === question.cartVersion;
     const permission =
       question.kind === "over_budget" ? { allow_over_budget: true } : { replace_cart: true };
-    const edit: CartEdit = { ...question.edit, ...permission };
+    const edit: CartEdit = unchanged ? { ...question.edit, ...permission } : question.edit;
     const result = await this.#use("add_to_cart", edit);
     if (result.ok) {
       this.reply.say(result.output.change);
@@ -222,12 +250,12 @@ class Turn {
     return { kind: "place_order", confirmationId: quote.confirmation_id };
   }
 
-  #askToLift(): Question | null {
+  async #askToLift(): Promise<Question | null> {
     if (!this.#blocked) return null;
     const { kind, edit, ask } = this.#blocked;
     this.reply.say(ask);
     this.reply.data("choices", { options: [this.#lines.yes.goAhead, this.#lines.no] });
-    return { kind, edit };
+    return { kind, edit, cartVersion: await cartVersion(this.deps.db, this.turn.userId) };
   }
 
   #noteBlock(edit: CartEdit, { code, details }: ToolRefusal): void {
@@ -247,7 +275,7 @@ class Turn {
     const { db, limits, models, now, toolbox } = this.deps;
     const { userId, history } = this.turn;
     if (models.length === 0) return this.#stepAside("unavailable");
-    if (!(await withinDailyLimits(db, userId, limits, now()))) return this.#stepAside("limit");
+    if (!(await reserveModelTurn(db, this.turn, limits, now()))) return this.#stepAside("limit");
 
     const [profile, usual, notes, cart, latest] = await Promise.all([
       findProfile(db, userId),
@@ -262,7 +290,7 @@ class Turn {
     const shown = this.#recallShownDishes();
     for (const dish of usual) this.#known.set(dish.dishId, { name: dish.name, price: dish.price });
 
-    const instructions = writeInstructions({
+    const situation = describeSituation({
       now: now(),
       weather: (await this.deps.weatherIn?.(profile.city)) ?? null,
       profile,
@@ -279,7 +307,7 @@ class Turn {
     let answered = false;
     for (const candidate of models) {
       try {
-        await this.#generate(candidate, instructions, messages);
+        await this.#generate(candidate, situation, messages);
         answered = true;
         break;
       } catch (error) {
@@ -314,8 +342,8 @@ class Turn {
   }
 
   async #generate(
-    { id, model }: { id: string; model: LanguageModel },
-    instructions: string,
+    { id, model, options }: GenieModel,
+    situation: string,
     messages: { role: "user" | "assistant"; content: string }[],
   ): Promise<void> {
     this.#usage.model = id;
@@ -324,8 +352,10 @@ class Turn {
     let failure: unknown = null;
     const result = streamText({
       model,
-      instructions,
+      instructions: [CACHED_RULES, { role: "system", content: situation }],
       messages,
+      providerOptions: options,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       tools: this.#tools(),
       stopWhen: [isStepCount(MAX_STEPS), hasToolCall("ask_user"), hasToolCall("offer_order")],
       // The last step has to be words, or the user would get silence.
@@ -345,8 +375,14 @@ class Turn {
         this.reply.text(refs.end(), "");
         this.reply.endText();
       } else if (part.type === "finish-step") {
-        this.#usage.input += part.usage.inputTokens ?? 0;
-        this.#usage.output += part.usage.outputTokens ?? 0;
+        const { inputTokens, inputTokenDetails, outputTokens } = part.usage;
+        this.#usage.input += inputTokens ?? 0;
+        this.#usage.cacheRead += inputTokenDetails.cacheReadTokens ?? 0;
+        this.#usage.cacheWrite += inputTokenDetails.cacheWriteTokens ?? 0;
+        this.#usage.output += outputTokens ?? 0;
+        if (part.finishReason === "content-filter") {
+          failure = new Error("The model declined to answer");
+        }
       } else if (part.type === "error") {
         failure = part.error;
       } else if (part.type === "abort") {
@@ -391,7 +427,7 @@ class Turn {
         inputSchema: track_order.input,
         execute: (input) => viaMcp("track_order", input),
       }),
-      ...(ASKS_TO_CANCEL.test(this.turn.text) && {
+      ...(asksToCancel(this.turn.text) && {
         cancel_order: tool({
           description: cancel_order.description,
           inputSchema: cancel_order.input,
@@ -429,7 +465,7 @@ class Turn {
       remember: tool({
         description:
           "Save a lasting taste the user stated about themselves, e.g. 'likes very spicy food'. Never allergies or diet.",
-        inputSchema: z.object({ note: z.string().trim().min(3).max(120) }),
+        inputSchema: z.object({ note: plainText(120).trim().min(3) }),
         execute: async ({ note }) => {
           const done = this.reply.step({ tool: "remember", label: "Made a note" });
           await saveNote(this.deps.db, this.turn.userId, note);
@@ -441,7 +477,7 @@ class Turn {
         description:
           "Add allergies the user says they have to their profile. From then on the app refuses dishes that list them.",
         inputSchema: z.object({
-          allergens: z.array(z.string().trim().min(1).max(40)).min(1).max(8),
+          allergens: z.array(plainText(40).trim().min(1)).min(1).max(8),
         }),
         execute: ({ allergens }) => this.#inOrder(() => this.#addAllergies(allergens)),
       }),
@@ -450,22 +486,8 @@ class Turn {
 
   /** Only ever adds. Taking an allergy off is a deliberate act on the profile page. */
   async #addAllergies(raw: string[]): Promise<string> {
-    const { db } = this.deps;
-    const profile = await findProfile(db, this.turn.userId);
-    if (!profile) throw new Error("Profile disappeared during the turn");
-    const added = parseAllergens(raw);
-    const union = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
     const done = this.reply.step({ tool: "add_allergy", label: "Updated your allergies" });
-    const saved: Profile = await saveProfile(db, this.turn.userId, {
-      diet: profile.diet,
-      city: profile.city,
-      addressLine: profile.addressLine,
-      lat: profile.lat,
-      lng: profile.lng,
-      budgetPaise: profile.budgetPaise,
-      allergens: union(profile.allergens, added.enforced),
-      unverifiableAllergens: union(profile.unverifiableAllergens, added.unverifiable),
-    });
+    const saved = await addAllergens(this.deps.db, this.turn.userId, raw);
     const all = [...saved.allergens, ...saved.unverifiableAllergens];
     done({ status: "done", outcome: `avoiding ${all.join(", ")}` });
     const cart = await this.deps.toolbox.call("view_cart", {});
@@ -476,8 +498,8 @@ class Turn {
     const issues = cart.ok ? cart.output.issues.map((issue) => issue.message) : [];
     return [
       `Saved. Now refused: ${saved.allergens.join(", ") || "nothing"}. Tell them it is on their profile.`,
-      added.unverifiable.length > 0 &&
-        `Restaurants do not list ${added.unverifiable.join(", ")}, so say you cannot check for it.`,
+      saved.unverifiableAllergens.length > 0 &&
+        `Restaurants do not list ${saved.unverifiableAllergens.join(", ")}, so say you cannot check for it.`,
       ...issues.map((issue) => `Problem in the ticket: ${issue}`),
     ]
       .filter(Boolean)

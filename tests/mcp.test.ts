@@ -1,8 +1,9 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { eq } from "drizzle-orm";
+import { DrizzleQueryError, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/route";
 import { TOOL_NAMES, type ToolInput, type ToolName, type ToolOutput } from "@/contract/tools";
+import { commerce } from "@/server/commerce";
 import { accessTokens } from "@/server/db/schema";
 import { issueToken } from "@/server/identity/tokens";
 import { seedCatalogue } from "./support/commerce";
@@ -132,6 +133,25 @@ describe.each(["auto", "legacy"] as const)("MCP client in %s mode", (mode) => {
 });
 
 describe("tool arguments", () => {
+  it("refuses a request that is too large, and ids no order could have", async () => {
+    const { token } = await newUser(db);
+    const response = await POST(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ pad: "x".repeat(1e6) }),
+      }),
+    );
+    expect(response.status).toBe(413);
+    const { client } = await connect(token);
+    for (const order_id of ["TG\u0000", "T".repeat(1e4)]) {
+      const result = await client.callTool({ name: "track_order", arguments: { order_id } });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).toContain("INVALID_INPUT");
+      expect(JSON.stringify(result).length).toBeLessThan(1000);
+    }
+  });
+
   it("cannot select another user or change the profile", async () => {
     const [victim, attacker] = [await newUser(db), await newUser(db, { allergens: ["tree_nut"] })];
     await (await connect(victim.token)).call("add_to_cart", { dish_id: "D0001" });
@@ -152,8 +172,10 @@ describe("unexpected errors", () => {
     const { refused } = await connect(token);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      // Postgres cannot store a NUL byte, so this fails inside the query itself.
-      const error = await refused("place_order", { confirmation_id: "cnf_private\u0000" });
+      // What Drizzle throws when the database goes away. Its own message repeats the parameters.
+      const failed = new DrizzleQueryError("select 1", ["cnf_private"], new Error("Lost it"));
+      vi.spyOn(commerce, "place_order").mockRejectedValueOnce(failed);
+      const error = await refused("place_order", { confirmation_id: "cnf_private" });
       expect(error).toEqual({
         code: "INTERNAL",
         message: "Something went wrong on our side.",
@@ -162,6 +184,7 @@ describe("unexpected errors", () => {
       expect(log).toHaveBeenCalledOnce();
       const logged = JSON.stringify(log.mock.calls);
       expect(logged).toContain("place_order");
+      expect(logged).toContain("Lost it");
       expect(logged).not.toContain("cnf_private");
       expect(logged).not.toContain(token);
     } finally {

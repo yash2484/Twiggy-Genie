@@ -11,7 +11,7 @@ const { values: args } = parseArgs({
     /** Comma separated intent ids. All 40 by default. */
     only: { type: "string" },
     parallel: { type: "string", default: "3" },
-    /** US dollars per million input and output tokens, e.g. "0.30,2.50". */
+    /** US dollars per million tokens: input, output, cache read, cache write. E.g. "2,10,0.1,2.5". */
     price: { type: "string" },
     name: { type: "string", default: "latest" },
   },
@@ -34,8 +34,9 @@ async function worker(): Promise<void> {
 await Promise.all(Array.from({ length: Number(args.parallel) }, worker));
 results.sort((a, b) => a.intent.id - b.intent.id);
 
-const [input, output] = args.price?.split(",").map(Number) ?? [];
-const price: Price | null = input !== undefined && output !== undefined ? { input, output } : null;
+const [input = 0, output = 0, cacheRead = input, cacheWrite = input] =
+  args.price?.split(",").map(Number) ?? [];
+const price: Price | null = args.price ? { input, output, cacheRead, cacheWrite } : null;
 const report = toMarkdown(results, price);
 await mkdir("evals/results", { recursive: true });
 await writeFile(`evals/results/${args.name}.md`, report);

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as authPost } from "@/app/api/auth/[...all]/route";
 import { POST as addItem } from "@/app/api/cart/items/route";
 import { GET as getCart } from "@/app/api/cart/route";
+import { POST as evalToken } from "@/app/api/eval/token/route";
 import { POST as cancelOrder } from "@/app/api/orders/[id]/cancel/route";
 import { GET as getOrder } from "@/app/api/orders/[id]/route";
 import { POST as previewOrder } from "@/app/api/orders/preview/route";
@@ -95,6 +96,31 @@ describe("REST with a bearer token", () => {
       expect(response.status, bad).toBe(400);
       expect((await response.json()).error.code).toBe("INVALID_INPUT");
     }
+  });
+
+  it("refuses text the database cannot store, and bodies no honest client sends", async () => {
+    const auth = bearer((await newUser(db)).token);
+    for (const dish_id of ["D\u00000001", "D".repeat(1000)]) {
+      const response = await addItem(send("POST", "/api/cart/items", auth, { dish_id }));
+      expect(response.status).toBe(400);
+      expect((await response.text()).length).toBeLessThan(400);
+    }
+    expect((await search(get("/api/restaurants?query=%00", auth))).status).toBe(400);
+    const huge = send("POST", "/api/cart/items", auth, { dish_id: "D0001", pad: "x".repeat(1e6) });
+    expect((await addItem(huge)).status).toBe(413);
+    const token = send("POST", "/api/eval/token", {}, { diet: "veg", pad: "x".repeat(1e6) });
+    expect((await evalToken(token)).status).toBe(413);
+  });
+
+  it("refuses a profile save from a page that is out of date", async () => {
+    const auth = bearer((await newUser(db)).token);
+    const save = (version?: number) =>
+      putProfile(send("PUT", "/api/profile", auth, { diet: "veg", city: "Pune", version }));
+    expect((await save(1)).status).toBe(200);
+    const late = await save(1);
+    expect(late.status).toBe(409);
+    expect((await late.json()).error.code).toBe("PROFILE_CHANGED");
+    expect((await save()).status).toBe(200);
   });
 
   it("maps refusals to status codes and keeps the code and details", async () => {

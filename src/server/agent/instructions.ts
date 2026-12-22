@@ -8,7 +8,7 @@ import { cartView, orderView } from "./model-view";
 import type { Weather } from "./weather";
 
 /** Never changes, so a provider can cache it. What does change is in the situation below. */
-const RULES = `You are Genie, who orders food for one person on Twiggy, a food delivery app in India. You are quick, warm and specific. You talk like a friend who knows every kitchen in the city.
+export const RULES = `You are Genie, who orders food for one person on Twiggy, a food delivery app in India. You are quick, warm and specific. You talk like a friend who knows every kitchen in the city.
 
 ACT OR ASK
 - Searching and editing the ticket are free to undo, so do them without asking. "Get me a spicy biryani under 300" means: search, pick the best match, add it, say in a few words why you picked it.
@@ -67,7 +67,7 @@ export interface Situation {
   justAsked: boolean;
 }
 
-export function writeInstructions(situation: Situation): string {
+export function describeSituation(situation: Situation): string {
   const { profile, cart, order, usual, notes, shown } = situation;
   const time = new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -93,5 +93,5 @@ export function writeInstructions(situation: Situation): string {
       "You asked a question last time. Do not ask another: use the answer, make a sensible choice and act.",
     STYLE[situation.language],
   ];
-  return `${RULES}\n\nSITUATION\n${lines.filter(Boolean).join("\n")}`;
+  return `SITUATION\n${lines.filter(Boolean).join("\n")}`;
 }

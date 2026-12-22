@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq, exists } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { orders, profiles, quotes } from "../db/schema";
 
 /**
  * When a guest creates an account, keep their food rules and order history. Better Auth deletes
- * the guest afterwards. The unfinished cart is not carried over.
+ * the guest afterwards, and with them their unfinished cart and any preview they did not use. A
+ * preview must stay behind: it names the guest's dishes, which the account's rules may forbid.
  */
 export async function adoptGuest(
   db: Db,
@@ -16,7 +17,11 @@ export async function adoptGuest(
     if (existing === 0) {
       await tx.update(profiles).set({ userId }).where(eq(profiles.userId, guestId));
     }
-    await tx.update(quotes).set({ userId }).where(eq(quotes.userId, guestId));
+    const placed = tx.select().from(orders).where(eq(orders.quoteId, quotes.id));
+    await tx
+      .update(quotes)
+      .set({ userId })
+      .where(and(eq(quotes.userId, guestId), exists(placed)));
     await tx.update(orders).set({ userId }).where(eq(orders.userId, guestId));
   });
 }

@@ -17,6 +17,10 @@ describe("readReply", () => {
     "theek hai, bhej do",
     "हाँ, ऑर्डर कर दो",
     "👍 yes",
+    "yes 👍🏽",
+    "ok ✅",
+    "haan ji 🙏",
+    "yes…",
   ])("takes %j as a yes", (text) => expect(readReply(text)).toBe("yes"));
 
   it.each([
@@ -31,6 +35,12 @@ describe("readReply", () => {
     "ha ha",
     "yes?",
     "ok?",
+    "ok？",
+    "haan؟",
+    "yes 👎",
+    "ok ❌",
+    "sure 🙄",
+    "yes 🚫",
     "is it spicy",
     "yes yes no",
     "order kar do biryani",

@@ -15,6 +15,13 @@ function createAuth() {
     secret: BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(), { provider: "pg", schema, usePlural: true }),
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
+    // Its own logger prints whole errors, and a failed session query has the session token in it.
+    logger: {
+      log: (level, message) => {
+        if (level === "error")
+          console.error(`Auth: ${String(message).split("\n")[0]?.slice(0, 200)}`);
+      },
+    },
     plugins: [
       anonymous({
         generateName: () => "Guest",

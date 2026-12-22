@@ -335,7 +335,8 @@ export const orders = pgTable(
  */
 export type OpenQuestion = { askedIn: string } & (
   | { kind: "place_order"; confirmationId: string }
-  | { kind: "over_budget" | "replace_cart"; edit: ToolInput<"add_to_cart"> }
+  /** The permission holds only for the cart it was asked about. */
+  | { kind: "over_budget" | "replace_cart"; edit: ToolInput<"add_to_cart">; cartVersion: number }
   /** Genie asked something only the model can use the answer to. */
   | { kind: "clarify" }
 );
@@ -367,6 +368,8 @@ export const messages = pgTable(
     parts: jsonb("parts").$type<GenieMessage["parts"]>().notNull(),
     /** What the model is shown on later turns. Dish ids stay in it. Confirmation ids never do. */
     modelText: text("model_text").notNull(),
+    /** Set on a user's message when a model was asked to answer it. The daily limits count these. */
+    askedModel: boolean("asked_model").notNull().default(false),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
   (t) => [

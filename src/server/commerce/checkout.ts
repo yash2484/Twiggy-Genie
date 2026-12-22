@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import type { Quote, ToolArgs, ToolOutput } from "@/contract/tools";
@@ -126,6 +127,11 @@ function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCar
   if (edited.length > 0) {
     throw stale(`The ${edited.join(" and ")} changed after this preview.`, { changed: edited });
   }
+  // The order is written from the quote, but the rules below are checked on the cart. So they must
+  // be the same dishes. The versions imply it, and this does not depend on them.
+  if (!isDeepStrictEqual(contents(quote.lines), contents(cart.lines.map(toQuotedLine)))) {
+    throw stale("The cart changed after this preview.", { changed: ["cart"] });
+  }
 
   const assessment = assessCart(cart, profile);
   const { violations, totalPaise } = assessment;
@@ -143,6 +149,9 @@ function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCar
   }
   return { cart, restaurant: cart.restaurant, profile, assessment };
 }
+
+const contents = (lines: QuotedLine[]) =>
+  lines.map(({ dishId, quantity }) => ({ dishId, quantity }));
 
 function stale(reason: string, details: CommerceError["details"]): CommerceError {
   return new CommerceError(

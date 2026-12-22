@@ -3,6 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { SquarePen } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
@@ -65,6 +66,7 @@ function Conversation({
   starters,
   onNew,
 }: GenieProps & { onNew: () => void }) {
+  const router = useRouter();
   const { applyCart, applyQuote, applyOrder } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
@@ -77,6 +79,10 @@ function Conversation({
     throttle: 40,
     onData: (part) => {
       if (part.type === "data-ticket") applyUpdate(part.data);
+      // The header and the profile page both show the allergies, and Genie has just added one.
+      if (part.type === "data-step" && part.data.tool === "add_allergy") {
+        if (part.data.status === "done") router.refresh();
+      }
     },
     onFinish: ({ message, isAbort, isError }) => {
       if (answerAloud.current && !isAbort && !isError) read(readable(message));
