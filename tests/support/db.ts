@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { createDb } from "@/server/db/client";
+import { sql } from "drizzle-orm";
+import { createDb, type Db } from "@/server/db/client";
 
 const DEFAULT_URL = "postgres://twiggy:twiggy@localhost:5433/twiggy_test";
 
@@ -15,4 +16,12 @@ export function testDatabaseUrl(): string {
 
 export function createTestDb(max = 5) {
   return createDb(testDatabaseUrl(), max);
+}
+
+/**
+ * Opens every pooled connection up front. Otherwise the first of N parallel calls finishes while
+ * the rest are still connecting, and a concurrency test passes without any concurrency.
+ */
+export async function warmPool(db: Db, size: number) {
+  await Promise.all(Array.from({ length: size }, () => db.execute(sql`select pg_sleep(0.2)`)));
 }
