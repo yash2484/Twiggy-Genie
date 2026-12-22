@@ -28,6 +28,12 @@ const money = (rupees: number) => formatRupees(rupeesToPaise(rupees));
 const items = (quote: Pick<Quote, "items">) =>
   quote.items.map((item) => `${item.quantity} × ${item.name}`).join(", ");
 
+/** The limit covers the user's own dishes. In a group order, friends' dishes carry a name. */
+const ownTotal = (quote: Pick<Quote, "items">) =>
+  quote.items
+    .filter((item) => item.for === undefined)
+    .reduce((sum, item) => sum + item.line_total, 0);
+
 type Lines = {
   askToPlace: (quote: Quote) => string;
   askAgain: (quote: Quote) => string;
@@ -53,7 +59,7 @@ export const LINES: Record<Language, Lines> = {
       `${items(quote)} from ${quote.restaurant.name}: ${money(quote.total)}, about ${quote.eta_minutes} min. Shall I place the order?`,
     askAgain: (quote) =>
       quote.reconfirm_reasons.includes("OVER_BUDGET")
-        ? `Nothing is ordered yet. ${money(quote.total)} is over your limit, so I need a second yes. Place it?`
+        ? `Nothing is ordered yet. ${money(ownTotal(quote))} is over your limit, so I need a second yes. Place it?`
         : `Nothing is ordered yet. ${money(quote.total)} is above ₹2,000, so I need a second yes. Place it?`,
     placed: (order) =>
       `Ordered. ${money(order.total)} from ${order.restaurant_name}, about ${order.eta_minutes} min. You can cancel until the kitchen starts cooking.`,
@@ -82,7 +88,7 @@ export const LINES: Record<Language, Lines> = {
       `${quote.restaurant.name} se ${items(quote)}: ${money(quote.total)}, lagbhag ${quote.eta_minutes} min. Order kar doon?`,
     askAgain: (quote) =>
       quote.reconfirm_reasons.includes("OVER_BUDGET")
-        ? `Abhi order nahi hua. ${money(quote.total)} aapki limit se zyada hai, isliye ek baar aur haan chahiye. Order kar doon?`
+        ? `Abhi order nahi hua. ${money(ownTotal(quote))} aapki limit se zyada hai, isliye ek baar aur haan chahiye. Order kar doon?`
         : `Abhi order nahi hua. ${money(quote.total)}, ₹2,000 se zyada hai, isliye ek baar aur haan chahiye. Order kar doon?`,
     placed: (order) =>
       `Order ho gaya. ${order.restaurant_name} se ${money(order.total)}, lagbhag ${order.eta_minutes} min. Kitchen shuru hone tak cancel kar sakte hain.`,

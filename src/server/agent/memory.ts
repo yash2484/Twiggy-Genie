@@ -34,6 +34,8 @@ export async function usualDishes(db: Db, userId: string, now: Date): Promise<Us
   const tally = new Map<string, Usual>();
   for (const order of recent) {
     for (const line of order.lines) {
+      // A friend's dish says nothing about this user, and may even break their food rules.
+      if (line.friend) continue;
       const seen = tally.get(line.dishId);
       if (seen) seen.times += 1;
       else
