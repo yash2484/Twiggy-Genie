@@ -10,6 +10,7 @@ import { useProfile } from "@/client/profile-context";
 import type { ToolOutput } from "@/contract/tools";
 import { DishRow } from "../food/dish-row";
 import { allergenWord, DIET_WORDS, listWords } from "../food/format";
+import { PhotoNote } from "../food/photo-note";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Notice } from "../ui/notice";
@@ -136,6 +137,7 @@ export function Explore() {
               </section>
             ))
           )}
+          {data.restaurants.length > 0 && <PhotoNote />}
         </div>
       )}
     </div>

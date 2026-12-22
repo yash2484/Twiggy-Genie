@@ -8,6 +8,7 @@ import { api } from "@/client/api";
 import { useProfile } from "@/client/profile-context";
 import type { Dish } from "@/contract/tools";
 import { DishRow } from "../food/dish-row";
+import { PhotoNote } from "../food/photo-note";
 import { Button, buttonClass } from "../ui/button";
 import { Notice } from "../ui/notice";
 import { DishRowSkeleton, Skeleton } from "../ui/skeleton";
@@ -112,6 +113,7 @@ export function Menu({ restaurantId }: { restaurantId: string }) {
           {showBlocked && list(blocked)}
         </section>
       )}
+      <PhotoNote />
     </div>
   );
 }
