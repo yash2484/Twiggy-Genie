@@ -4,13 +4,13 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                          | Gate             | What is missing                                                       |
-| ------------------------------ | ---------------- | --------------------------------------------------------------------- |
-| 0. Baseline and seed           | **INCONCLUSIVE** | CI has not run (nothing pushed), no independent check yet              |
-| 1. Commerce rules, eval token  | **INCONCLUSIVE** | No independent check yet                                              |
-| 2. Checkout and MCP            | **INCONCLUSIVE** | No independent check, and the live HTTPS run needs a deployment        |
-| 3. Genie                       | **INCONCLUSIVE** | Never run with a real model                                           |
-| 4. Evals, deployment, walkthrough | Not started   | Model provider, Neon, Vercel                                          |
+| Phase                             | Gate             | What is missing                                                 |
+| --------------------------------- | ---------------- | --------------------------------------------------------------- |
+| 0. Baseline and seed              | **INCONCLUSIVE** | CI has not run (nothing pushed), no independent check yet       |
+| 1. Commerce rules, eval token     | **INCONCLUSIVE** | No independent check yet                                        |
+| 2. Checkout and MCP               | **INCONCLUSIVE** | No independent check, and the live HTTPS run needs a deployment |
+| 3. Genie                          | **INCONCLUSIVE** | Never run with a real model                                     |
+| 4. Evals, deployment, walkthrough | Not started      | Model provider, Neon, Vercel                                    |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
@@ -22,14 +22,14 @@ Branch `feat/phase-1-commerce-mcp`, local only.
 
 **Checked by the author:**
 
-| Check                                                    | Revision  | Result                              |
-| -------------------------------------------------------- | --------- | ----------------------------------- |
-| `npm test`                                               | `2a937a0` | 260 of 260                          |
-| `npm run build`                                          | `1f464da` | Passed                        |
-| `npm run test:conformance` against the production build  | same      | 328 of 328                          |
-| Order advancing in the browser over one SSE connection   | `2a937a0` | Three steps seen without a reload   |
-| Every page at 390 px and 1366 px                         | `2a937a0` | One overflow found on Explore, fixed |
-| Chat to placed order, with a scripted stand-in model     | `6ab8d19` | Works. Says nothing about a real model |
+| Check                                                   | Revision  | Result                                 |
+| ------------------------------------------------------- | --------- | -------------------------------------- |
+| `npm test`                                              | `2a937a0` | 260 of 260                             |
+| `npm run build`                                         | `1f464da` | Passed                                 |
+| `npm run test:conformance` against the production build | same      | 328 of 328                             |
+| Order advancing in the browser over one SSE connection  | `2a937a0` | Three steps seen without a reload      |
+| Every page at 390 px and 1366 px                        | `2a937a0` | One overflow found on Explore, fixed   |
+| Chat to placed order, with a scripted stand-in model    | `6ab8d19` | Works. Says nothing about a real model |
 
 **Found and fixed**
 

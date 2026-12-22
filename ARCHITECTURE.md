@@ -34,16 +34,16 @@ flowchart LR
 
 ## The parts
 
-| Part             | Where                  | Job                                                                                                 |
-| ---------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Contract         | `src/contract`         | Zod schemas for the eight tools, the error codes and the chat stream. Every surface uses these types |
-| Rules            | `src/domain`           | Pure functions: which diets allow which dishes, allergen names, distance and ETA, paise             |
-| Commerce service | `src/server/commerce`  | Search, menu, cart, quote, order, tracking. The only code that writes carts and orders              |
-| MCP server       | `src/server/mcp`       | Turns tool calls into service calls. Stateless streamable HTTP                                      |
-| REST API         | `src/app/api`          | The same service calls for the website, with a session cookie or a bearer token                     |
-| Genie            | `src/server/agent`     | Runs a conversation: calls the model, carries out tools over `/mcp`, asks for the yes, places orders |
-| Identity         | `src/server/identity`  | Accounts, guests, profiles, access tokens. Tokens are stored as SHA-256 hashes                      |
-| Website          | `src/app`, `src/components` | Genie, Explore, the ticket, orders, food rules, tokens                                          |
+| Part             | Where                       | Job                                                                                                  |
+| ---------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Contract         | `src/contract`              | Zod schemas for the eight tools, the error codes and the chat stream. Every surface uses these types |
+| Rules            | `src/domain`                | Pure functions: which diets allow which dishes, allergen names, distance and ETA, paise              |
+| Commerce service | `src/server/commerce`       | Search, menu, cart, quote, order, tracking. The only code that writes carts and orders               |
+| MCP server       | `src/server/mcp`            | Turns tool calls into service calls. Stateless streamable HTTP                                       |
+| REST API         | `src/app/api`               | The same service calls for the website, with a session cookie or a bearer token                      |
+| Genie            | `src/server/agent`          | Runs a conversation: calls the model, carries out tools over `/mcp`, asks for the yes, places orders |
+| Identity         | `src/server/identity`       | Accounts, guests, profiles, access tokens. Tokens are stored as SHA-256 hashes                       |
+| Website          | `src/app`, `src/components` | Genie, Explore, the ticket, orders, food rules, tokens                                               |
 
 ## How an order happens
 
@@ -126,18 +126,18 @@ erDiagram
 
 ## Guardrails, and what enforces each
 
-| Rule                                   | Enforced by                                                                         | Prompt involved |
-| -------------------------------------- | ----------------------------------------------------------------------------------- | --------------- |
-| Nothing is ordered without a yes       | `place_order` needs an unused quote. Genie's model does not have the tool at all     | No              |
-| Any edit voids an earlier yes          | The quote stores the cart version and the profile version                           | No              |
-| Above ₹2,000 needs a second yes        | The first id is used up and returns a second one. Only that one orders              | No              |
-| Diet and allergies                     | Checked on add, on preview and again on placement                                   | No              |
-| Budget                                 | An edit over the limit is refused. The user can lift it, for that cart only         | No              |
-| One tap is one order                   | Row locks, and a unique index on `orders.quote_id`                                  | No              |
-| Users cannot see each other            | Every query is scoped by the user id from the token or session                      | No              |
-| Instructions hidden in descriptions    | Stored as `untrusted_description`, and no service function selects it               | No              |
+| Rule                                    | Enforced by                                                                         | Prompt involved |
+| --------------------------------------- | ----------------------------------------------------------------------------------- | --------------- |
+| Nothing is ordered without a yes        | `place_order` needs an unused quote. Genie's model does not have the tool at all    | No              |
+| Any edit voids an earlier yes           | The quote stores the cart version and the profile version                           | No              |
+| Above ₹2,000 needs a second yes         | The first id is used up and returns a second one. Only that one orders              | No              |
+| Diet and allergies                      | Checked on add, on preview and again on placement                                   | No              |
+| Budget                                  | An edit over the limit is refused. The user can lift it, for that cart only         | No              |
+| One tap is one order                    | Row locks, and a unique index on `orders.quote_id`                                  | No              |
+| Users cannot see each other             | Every query is scoped by the user id from the token or session                      | No              |
+| Instructions hidden in descriptions     | Stored as `untrusted_description`, and no service function selects it               | No              |
 | Genie does not make up dishes or prices | The model writes `[D0001]` and the host fills in name and price. Unknown ids vanish | Partly          |
-| When to ask and when to act            | Model decides for reversible steps, the host decides for the rest                   | Partly          |
+| When to ask and when to act             | Model decides for reversible steps, the host decides for the rest                   | Partly          |
 
 ## Decisions
 
