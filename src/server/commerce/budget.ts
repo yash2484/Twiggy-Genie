@@ -1,5 +1,8 @@
+import { sql } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import { formatRupees, paiseToRupees, rupeesToPaise } from "@/domain/money";
+import type { DbExecutor } from "../db/client";
+import { carts } from "../db/schema";
 import type { Violation } from "./eligibility";
 
 export interface SpendingLimit {
@@ -33,6 +36,20 @@ export function budgetViolation(totalPaise: number, limit: SpendingLimit): Viola
       limit_source: limit.source,
     },
   };
+}
+
+/**
+ * For when the budget itself changes: a yes to going over the old one says nothing about the new
+ * one. The version moves too, so a question Genie still has open about the old budget lapses.
+ */
+export async function forgetOverBudgetYes(tx: DbExecutor, userId: string): Promise<void> {
+  await tx
+    .insert(carts)
+    .values({ userId })
+    .onConflictDoUpdate({
+      target: carts.userId,
+      set: { overBudgetAccepted: false, version: sql`${carts.version} + 1` },
+    });
 }
 
 const MAX_CAP_RUPEES = 1_000_000;

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inspect } from "node:util";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as authPost } from "@/app/api/auth/[...all]/route";
 import { POST as addItem } from "@/app/api/cart/items/route";
 import { GET as getCart } from "@/app/api/cart/route";
@@ -11,9 +13,14 @@ import { GET as listOrders, POST as placeOrder } from "@/app/api/orders/route";
 import { GET as getProfile, PUT as putProfile } from "@/app/api/profile/route";
 import { GET as getMenu } from "@/app/api/restaurants/[id]/menu/route";
 import { GET as search } from "@/app/api/restaurants/route";
+import { POST as createToken, GET as listTokens } from "@/app/api/tokens/route";
 import { toolContract } from "@/contract/tools";
+import { getDb } from "@/server/db/client";
+import { logUnexpected, withoutQueryValues } from "@/server/errors";
+import { sessionUserId } from "@/server/identity/auth";
+import { findProfile } from "@/server/identity/profiles";
 import { seedCatalogue } from "./support/commerce";
-import { createTestDb } from "./support/db";
+import { createTestDb, warmPool } from "./support/db";
 import { bearer, ORIGIN, setTestEnvironment } from "./support/http";
 import { newUser } from "./support/users";
 
@@ -33,16 +40,17 @@ const send = (method: string, path: string, headers: Headers, body?: unknown) =>
   });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
+const signUpRequest = (name: string) =>
+  send(
+    "POST",
+    "/api/auth/sign-up/email",
+    { origin: ORIGIN },
+    { name, email: `${randomUUID()}@example.test`, password: randomUUID() },
+  );
+
 /** Signs up through Better Auth and returns the session cookie a browser would hold. */
 async function signUp(): Promise<string> {
-  const response = await authPost(
-    send(
-      "POST",
-      "/api/auth/sign-up/email",
-      { origin: ORIGIN },
-      { name: "Web user", email: `${randomUUID()}@example.test`, password: randomUUID() },
-    ),
-  );
+  const response = await authPost(signUpRequest("Web user"));
   expect(response.status).toBe(200);
   return response.headers
     .getSetCookie()
@@ -110,6 +118,21 @@ describe("REST with a bearer token", () => {
     expect((await addItem(huge)).status).toBe(413);
     const token = send("POST", "/api/eval/token", {}, { diet: "veg", pad: "x".repeat(1e6) });
     expect((await evalToken(token)).status).toBe(413);
+  });
+
+  it("treats the names of built-in properties as unknown words", async () => {
+    for (const word of ["constructor", "__proto__"]) {
+      const token = (profile: object) => evalToken(send("POST", "/api/eval/token", {}, profile));
+      expect((await token({ diet: word, city: "Pune" })).status).toBe(400);
+      expect((await token({ diet: "veg", city: word })).status).toBe(400);
+      const made = await token({ diet: "veg", city: "Pune", allergens: [word] });
+      expect(made.status).toBe(200);
+      const auth = bearer((await made.json()).token);
+      const query = `exclude_allergens=${word}&veg_only=${word}`;
+      expect((await search(get(`/api/restaurants?${query}`, auth))).status).toBe(400);
+      const excluded = await search(get(`/api/restaurants?exclude_allergens=${word}`, auth));
+      expect(excluded.status).toBe(200);
+    }
   });
 
   it("refuses a profile save from a page that is out of date", async () => {
@@ -192,5 +215,76 @@ describe("REST with a browser session", () => {
     }
     const untouched = await getProfile(get("/api/profile", { cookie }));
     expect((await untouched.json()).error.code).toBe("PROFILE_REQUIRED");
+  });
+});
+
+describe("accounts", () => {
+  it("refuses a body or a name no honest client sends", async () => {
+    expect((await authPost(signUpRequest("x".repeat(1e6)))).status).toBe(413);
+    for (const name of ["x".repeat(61), "Asha\u0000"]) {
+      expect((await authPost(signUpRequest(name))).status).toBe(400);
+    }
+    const cookie = await signUp();
+    const rename = (name: string) =>
+      authPost(send("POST", "/api/auth/update-user", { cookie, origin: ORIGIN }, { name }));
+    expect((await rename("x".repeat(61))).status).toBe(400);
+    expect((await rename("Asha")).status).toBe(200);
+  });
+
+  it("never hold more than ten active tokens, even when asked for many at once", async () => {
+    const headers = { cookie: await signUp(), origin: ORIGIN };
+    await warmPool(getDb(), 5);
+    const made = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        createToken(send("POST", "/api/tokens", headers, { label: "laptop" })),
+      ),
+    );
+    expect(made.filter(({ status }) => status === 201)).toHaveLength(10);
+    expect(made.filter(({ status }) => status === 409)).toHaveLength(15);
+    const { tokens } = await (await listTokens(get("/api/tokens", headers))).json();
+    expect(tokens).toHaveLength(10);
+  });
+});
+
+/** Next.js writes whatever a page throws to the log, so what a page throws must hold no secret. */
+describe("when the database goes away under a page", () => {
+  it("recognises a failed query from another copy of Drizzle, as a build can contain", async () => {
+    const query = { query: "select $1", params: ["user_private"] };
+    const cause = new Error("Lost it");
+    const failed = Object.assign(new Error("params: user_private", { cause }), query);
+    const wrapped = new Error("Failed to get session", { cause: failed });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      logUnexpected("a test", wrapped);
+      expect(inspect(log.mock.calls)).not.toContain("user_private");
+    } finally {
+      log.mockRestore();
+    }
+    await expect(withoutQueryValues(Promise.reject(wrapped))).rejects.toBe(cause);
+  });
+
+  it("neither the error nor the log repeats the session token or the user", async () => {
+    const cookie = await signUp();
+    const token = decodeURIComponent(cookie.split("session_token=")[1] ?? "").split(".")[0] ?? "";
+    expect(token.length).toBeGreaterThan(20);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const query = vi.spyOn(Pool.prototype, "query").mockImplementation(() => {
+      throw new Error("Lost it");
+    });
+    try {
+      const thrown = [
+        await sessionUserId(new Headers({ cookie })).catch((error: unknown) => error),
+        await withoutQueryValues(findProfile(getDb(), "user_private")).catch(
+          (error: unknown) => error,
+        ),
+      ];
+      const seen = inspect([thrown, log.mock.calls], { depth: 10 });
+      expect(seen).toContain("Lost it");
+      expect(seen).not.toContain(token);
+      expect(seen).not.toContain("user_private");
+    } finally {
+      query.mockRestore();
+      log.mockRestore();
+    }
   });
 });

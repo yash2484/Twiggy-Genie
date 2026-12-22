@@ -43,7 +43,7 @@ npm run dev                    # http://localhost:3000
 
 Genie runs on Claude Sonnet 5.6. Put a key from the [Claude Console](https://platform.claude.com) in `GENIE_API_KEY`. To use another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`. Without a key Genie says it is offline, and browsing, ordering and MCP still work.
 
-For a production build, run `npm run build` and then `npm start`.
+For a production build, run `npm run build` and then `npm start`. To use another port, set `PORT` and change `APP_URL` to match. Genie calls its own tools at that address, and accounts work only on it.
 
 `npm run db:down` stops the database and keeps the data. The separate test database is made when the Docker volume is first created. If you had the volume before that, create it once: `docker compose exec postgres createdb -U twiggy twiggy_test`.
 

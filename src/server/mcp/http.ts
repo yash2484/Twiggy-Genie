@@ -7,7 +7,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { getDb } from "../db/client";
 import { HttpError, logUnexpected } from "../errors";
-import { errorResponse, readBody } from "../http/responses";
+import { errorResponse, withReadBody } from "../http/responses";
 import { verifyToken } from "../identity/tokens";
 import { createMcpServer } from "./server";
 
@@ -47,9 +47,7 @@ export async function handleMcp(request: Request): Promise<Response> {
 async function answer(request: Request, authInfo: AuthInfo): Promise<Response> {
   if (request.method !== "POST") return mcp.fetch(request, { authInfo });
   try {
-    const { url, method, headers, signal } = request;
-    const body = await readBody(request);
-    return await mcp.fetch(new Request(url, { method, headers, signal, body }), { authInfo });
+    return await mcp.fetch(await withReadBody(request), { authInfo });
   } catch (error) {
     if (error instanceof HttpError) return errorResponse(error);
     throw error;

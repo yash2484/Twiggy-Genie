@@ -24,9 +24,13 @@ export function customer(db: Db, userId: string) {
     advance(seconds: number) {
       offsetMs += seconds * 1000;
     },
-    async call<T extends ToolName>(name: T, args: ToolInput<T>): Promise<ToolOutput<T>> {
+    async call<T extends ToolName>(
+      name: T,
+      args: ToolInput<T>,
+      seen: { cartVersion?: number } = {},
+    ): Promise<ToolOutput<T>> {
       const { input, output } = toolContract[name];
-      const result = await commerce[name](ctx, input.parse(args) as never);
+      const result = await commerce[name]({ ...ctx, ...seen }, input.parse(args) as never);
       // parse() drops unknown keys, so equality also proves that nothing extra leaked out.
       expect(output.parse(result)).toEqual(result);
       return result;

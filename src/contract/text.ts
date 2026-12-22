@@ -7,3 +7,6 @@ export function plainText(maxLength: number) {
     .max(maxLength)
     .refine((text) => !text.includes("\u0000"), "Remove the NUL character.");
 }
+
+export const MAX_NAME_LENGTH = 60;
+export const displayName = plainText(MAX_NAME_LENGTH).trim().min(1, "Enter a name.");

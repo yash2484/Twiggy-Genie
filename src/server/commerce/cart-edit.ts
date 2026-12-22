@@ -23,9 +23,14 @@ export async function addToCart(
   return ctx.db.transaction(async (tx) => {
     const profile = await requireProfile(tx, ctx.userId);
     const target = await requireDish(tx, args.dish_id);
-    await tx.insert(carts).values({ userId: ctx.userId }).onConflictDoNothing();
+    // Version 0 is what a user without a cart is told, so the two mean the same.
+    await tx.insert(carts).values({ userId: ctx.userId, version: 0 }).onConflictDoNothing();
     const before = await loadCart(tx, ctx.userId, "update");
-    const after = applyEdit(before, target, args, profile);
+    const isTheCartTheySaw = (ctx.cartVersion ?? before.version) === before.version;
+    const allowed = isTheCartTheySaw
+      ? args
+      : { ...args, replace_cart: false, allow_over_budget: false };
+    const after = applyEdit(before, target, allowed, profile);
     await saveCart(tx, ctx, after);
     return { ...toCart(after, profile), change: describeChange(before, after, target, args) };
   });

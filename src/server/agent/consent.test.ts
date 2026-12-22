@@ -20,7 +20,17 @@ describe("readReply", () => {
     "yes 👍🏽",
     "ok ✅",
     "haan ji 🙏",
-    "yes…",
+    "yes :)",
+    "ok then",
+    "yes, thank you",
+    "haan, abhi kar do",
+    "Yes, just place it.",
+    "ok... go ahead",
+    // The buttons Genie offers.
+    "Yes, place it",
+    "Yes, go ahead",
+    "Haan, order kar do",
+    "Haan, kar do",
   ])("takes %j as a yes", (text) => expect(readReply(text)).toBe("yes"));
 
   it.each([
@@ -41,6 +51,17 @@ describe("readReply", () => {
     "ok ❌",
     "sure 🙄",
     "yes 🚫",
+    // Unhappy, or not finished yet.
+    "yes :(",
+    "yes and",
+    "yes and then",
+    "ok so",
+    "yes, just",
+    "yes…",
+    "yes...",
+    "yes,",
+    "ok -",
+    "ok:",
     "is it spicy",
     "yes yes no",
     "order kar do biryani",

@@ -1,4 +1,3 @@
-import { DrizzleQueryError } from "drizzle-orm";
 import { z } from "zod";
 import { CommerceError, type ErrorCode, type ErrorDetails } from "@/contract/errors";
 
@@ -30,11 +29,33 @@ export function toErrorBody(error: unknown, where: string): ErrorBody {
   return { code: "INTERNAL", message: "Something went wrong on our side.", details: {} };
 }
 
+/**
+ * Drizzle's own error repeats the query parameters. The driver's error under it does not. Better
+ * Auth wraps Drizzle's in one of its own, so this looks through every layer. It goes by the fields
+ * because a build can hold two copies of Drizzle, and `instanceof` knows only one of them.
+ */
+function driverError(error: unknown): unknown {
+  for (let layer = error; layer instanceof Error; layer = layer.cause) {
+    if ("query" in layer && "params" in layer) {
+      return layer.cause ?? new Error("A database query failed.");
+    }
+  }
+  return error;
+}
+
 export function logUnexpected(where: string, error: unknown): void {
-  // Drizzle's own message repeats the query parameters. The driver's error under it does not.
-  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  const cause = driverError(error);
   console.error(
     `Unexpected error in ${where}`,
     cause instanceof Error ? cause.stack : typeof cause,
   );
+}
+
+/** For reads made by a page: Next.js logs whatever a page throws, so it must not hold a secret. */
+export async function withoutQueryValues<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (error) {
+    throw driverError(error);
+  }
 }

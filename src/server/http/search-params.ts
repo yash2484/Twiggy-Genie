@@ -3,7 +3,10 @@ const FLAGS = ["veg_only", "jain_only", "include_closed"];
 const WORDS = ["query", "cuisine", "sort"];
 const LISTS = ["exclude_allergens"];
 
-const FLAG_VALUES: Record<string, boolean> = { true: true, false: false };
+const FLAG_VALUES = new Map([
+  ["true", true],
+  ["false", false],
+]);
 
 /**
  * Turns a query string into search input. Text that is not a number or a flag is passed on as it
@@ -25,7 +28,7 @@ export function searchInput(params: URLSearchParams): Record<string, unknown> {
   return Object.fromEntries([
     ...given(WORDS),
     ...given(NUMBERS).map(([name, value]) => [name, Number.isNaN(+value) ? value : +value]),
-    ...given(FLAGS).map(([name, value]) => [name, FLAG_VALUES[value] ?? value]),
+    ...given(FLAGS).map(([name, value]) => [name, FLAG_VALUES.get(value) ?? value]),
     ...LISTS.map((name) => [name, list(name)]),
   ]);
 }

@@ -7,6 +7,7 @@ import { CITIES, CITY_CENTRES, parseCity } from "@/domain/cities";
 import { DIETS, parseDiet } from "@/domain/diet";
 import { distanceKm } from "@/domain/eta";
 import { paiseToRupees, rupeesToPaise } from "@/domain/money";
+import { forgetOverBudgetYes } from "../commerce/budget";
 import type { Db, DbExecutor } from "../db/client";
 import { profiles } from "../db/schema";
 import { HttpError } from "../errors";
@@ -104,23 +105,31 @@ export async function saveProfile(
   values: ProfileValues,
   basedOn?: number,
 ): Promise<Profile> {
-  const [row] = await db
-    .insert(profiles)
-    .values({ userId, ...values })
-    .onConflictDoUpdate({
-      target: profiles.userId,
-      set: { ...values, version: sql`${profiles.version} + 1`, updatedAt: new Date() },
-      setWhere: basedOn === undefined ? undefined : eq(profiles.version, basedOn),
-    })
-    .returning();
-  if (!row) {
-    throw new HttpError(
-      409,
-      "PROFILE_CHANGED",
-      "Your profile changed after you opened this page. Reload it, then make your change again.",
-    );
-  }
-  return row;
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ budgetPaise: profiles.budgetPaise })
+      .from(profiles)
+      .where(eq(profiles.userId, userId))
+      .for("update");
+    const [row] = await tx
+      .insert(profiles)
+      .values({ userId, ...values })
+      .onConflictDoUpdate({
+        target: profiles.userId,
+        set: { ...values, version: sql`${profiles.version} + 1`, updatedAt: new Date() },
+        setWhere: basedOn === undefined ? undefined : eq(profiles.version, basedOn),
+      })
+      .returning();
+    if (!row) {
+      throw new HttpError(
+        409,
+        "PROFILE_CHANGED",
+        "Your profile changed after you opened this page. Reload it, then make your change again.",
+      );
+    }
+    if (before && before.budgetPaise !== row.budgetPaise) await forgetOverBudgetYes(tx, userId);
+    return row;
+  });
 }
 
 /** Only ever adds. The row lock keeps two additions, or an addition and a save, from undoing each other. */

@@ -15,15 +15,15 @@ export type City = keyof typeof CITY_CENTRES;
 
 export const CITIES = Object.keys(CITY_CENTRES) as [City, ...City[]];
 
-const CITY_ALIASES: Record<string, City> = {
-  bangalore: "Bengaluru",
-  bombay: "Mumbai",
-  "new delhi": "Delhi",
-  madras: "Chennai",
-  poona: "Pune",
-};
+const CITY_ALIASES = new Map<string, City>([
+  ["bangalore", "Bengaluru"],
+  ["bombay", "Mumbai"],
+  ["new delhi", "Delhi"],
+  ["madras", "Chennai"],
+  ["poona", "Pune"],
+]);
 
 export function parseCity(input: string): City | null {
   const key = input.trim().toLowerCase();
-  return CITIES.find((city) => city.toLowerCase() === key) ?? CITY_ALIASES[key] ?? null;
+  return CITIES.find((city) => city.toLowerCase() === key) ?? CITY_ALIASES.get(key) ?? null;
 }
