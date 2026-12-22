@@ -4,6 +4,7 @@ import { genieModels } from "@/server/agent/models";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import { connectToolbox } from "@/server/agent/toolbox";
 import { takeTurn } from "@/server/agent/turn";
+import { weatherIn } from "@/server/agent/weather";
 import { env } from "@/server/env";
 import { logUnexpected } from "@/server/errors";
 import { asUser } from "@/server/http/as-user";
@@ -41,6 +42,7 @@ export function POST(request: Request) {
               models: genieModels(),
               limits: { user: GENIE_DAILY_USER_LIMIT, total: GENIE_DAILY_TOTAL_LIMIT },
               now,
+              weatherIn,
               signal: request.signal,
             },
             (chunk) => writer.write(chunk),

@@ -4,6 +4,7 @@ import { Genie } from "@/components/genie/genie";
 import { openingFor } from "@/server/agent/greeting";
 import { usualDishes } from "@/server/agent/memory";
 import { latestConversation } from "@/server/agent/store";
+import { weatherIn } from "@/server/agent/weather";
 import { getDb } from "@/server/db/client";
 import { sessionUserId } from "@/server/identity/auth";
 import { findProfile } from "@/server/identity/profiles";
@@ -19,10 +20,11 @@ export default async function GeniePage() {
     latestConversation(db, userId),
   ]);
   if (!profile) redirect("/welcome/profile");
+  const weather = await weatherIn(profile.city);
   return (
     <Genie
       conversation={latest ?? { id: crypto.randomUUID(), messages: [] }}
-      {...openingFor(now, profile, usual)}
+      {...openingFor(now, profile, usual, weather)}
     />
   );
 }

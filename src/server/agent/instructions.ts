@@ -5,6 +5,7 @@ import type { KnownDishes } from "./dish-refs";
 import type { Language } from "./lines";
 import type { Usual } from "./memory";
 import { cartView, orderView } from "./model-view";
+import type { Weather } from "./weather";
 
 /** Never changes, so a provider can cache it. What does change is in the situation below. */
 const RULES = `You are Genie, who orders food for one person on Twiggy, a food delivery app in India. You are quick, warm and specific. You talk like a friend who knows every kitchen in the city.
@@ -45,8 +46,15 @@ const STYLE: Record<Language, string> = {
     "Reply in natural Hinglish, in Latin script, using aap. Keep dish ids in square brackets as usual.",
 };
 
+const WEATHER: Record<Weather, string> = {
+  rain: "it is raining",
+  hot: "it is a hot day",
+  cold: "it is cold",
+};
+
 export interface Situation {
   now: Date;
+  weather: Weather | null;
   profile: Profile;
   cart: Cart;
   order: Order | null;
@@ -69,6 +77,8 @@ export function writeInstructions(situation: Situation): string {
   }).format(situation.now);
   const lines = [
     `Time: ${time} in India.`,
+    situation.weather &&
+      `Weather: ${WEATHER[situation.weather]} in ${profile.city}. Let it break a tie, not overrule what they asked for.`,
     `Profile: ${profile.diet}, delivery in ${profile.city}, avoids ${profile.allergens.join(", ") || "no allergens"}, budget ${profile.budgetPaise === null ? "not set" : `${formatRupees(profile.budgetPaise)} an order`}.`,
     profile.unverifiableAllergens.length > 0 &&
       `Also avoids ${profile.unverifiableAllergens.join(", ")}, but restaurants do not list that, so say you cannot check it when it matters.`,

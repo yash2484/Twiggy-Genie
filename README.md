@@ -84,7 +84,8 @@ claude mcp add --transport http twiggy http://localhost:3000/mcp \
 | Live order tracking with server-sent events                    | Done                |
 | Hinglish and Hindi replies, and starters that follow the time of day | Done, replies not yet judged with a real model |
 | Voice: speak a message, and hear the answer                    | Done, in browsers with speech recognition |
-| Weather, group orders                                          | Not started         |
+| Suggestions that follow the weather in the city                | Done                |
+| Group orders                                                   | Not started         |
 
 ## Evals
 
@@ -112,6 +113,10 @@ npm run lint && npm run typecheck
 ```
 
 The [conformance suite](tests/conformance/README.md) was written by an agent that could see the contract and the dataset but not the server code. It found a real bug: asking for "chicken biryani" in Delhi returned kathi rolls from a place called Biryani Express, because the search also matched restaurant names.
+
+## Data and credits
+
+Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Only the public coordinates of the city centre are sent to it. Restaurants and dishes come from the supplied dataset in `data/`.
 
 ## How AI was used
 

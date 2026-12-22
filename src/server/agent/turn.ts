@@ -30,6 +30,7 @@ import type { GenieModel } from "./models";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
 import { closeTurn, type OpenTurn, withinDailyLimits } from "./store";
 import type { Toolbox, ToolRefusal, ToolResult } from "./toolbox";
+import type { weatherIn } from "./weather";
 
 export interface TurnDeps {
   db: Db;
@@ -37,6 +38,7 @@ export interface TurnDeps {
   models: GenieModel[];
   limits: { user: number; total: number };
   now: () => Date;
+  weatherIn?: typeof weatherIn;
   signal?: AbortSignal;
 }
 
@@ -262,6 +264,7 @@ class Turn {
 
     const instructions = writeInstructions({
       now: now(),
+      weather: (await this.deps.weatherIn?.(profile.city)) ?? null,
       profile,
       cart: cart.output,
       order: latest.ok ? latest.output : null,

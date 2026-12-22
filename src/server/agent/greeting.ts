@@ -1,11 +1,29 @@
+import type { City } from "@/domain/cities";
 import type { Diet } from "@/domain/diet";
 import type { Usual } from "./memory";
+import type { Weather } from "./weather";
 
-/** What the empty chat offers. It depends on the hour in India, their diet and what they order. */
+const FOR_WEATHER: Record<Weather, { greeting: (city: City) => string; starter: string }> = {
+  rain: {
+    greeting: (city) => `It's raining in ${city}. Something hot?`,
+    starter: "Something hot and crispy for this rain",
+  },
+  hot: {
+    greeting: (city) => `Hot day in ${city}. Something light?`,
+    starter: "Something light, it's too hot to eat heavy",
+  },
+  cold: {
+    greeting: (city) => `Cold out in ${city}. Something warming?`,
+    starter: "Something warm and filling for this cold",
+  },
+};
+
+/** What the empty chat offers: from the weather, the hour in India, their diet and past orders. */
 export function openingFor(
   now: Date,
-  profile: { diet: Diet; budgetPaise: number | null },
+  profile: { diet: Diet; city: City },
   usual: Usual[],
+  weather: Weather | null,
 ): { greeting: string; starters: string[] } {
   const hour = Number(
     new Intl.DateTimeFormat("en-IN", {
@@ -44,9 +62,11 @@ export function openingFor(
                 starters: ["Who is still open near me?", "Something light under ₹200"],
               };
   const [favourite] = usual;
+  const outside = weather && FOR_WEATHER[weather];
   return {
-    greeting: meal.greeting,
+    greeting: outside?.greeting(profile.city) ?? meal.greeting,
     starters: [
+      ...(outside ? [outside.starter] : []),
       ...(favourite && favourite.times > 1 ? [`My usual ${favourite.name}`] : []),
       ...meal.starters,
       "Kuch teekha khana hai, jaldi",
