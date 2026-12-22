@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferAllergens, parseAllergens } from "./allergens";
+import { holdsAllergy, inferAllergens, parseAllergens } from "./allergens";
 import { CITY_CENTRES, parseCity } from "./cities";
 import { dietAllows, parseDiet } from "./diet";
 import { distanceKm, etaMinutes, travelMinutes } from "./eta";
@@ -136,6 +136,30 @@ describe("allergens", () => {
       enforced: ["peanut"],
       unverifiable: ["sesame"],
     });
+  });
+
+  it.each([
+    ["tree nuts (almonds, cashews, walnuts)", ["tree_nut"], [], true],
+    ["tree nuts (almonds, cashews, walnuts)", ["peanut"], [], false],
+    ["peanuts, eggs", ["peanut"], [], false],
+    ["nuts", ["tree_nut"], [], false],
+    ["kiwi, mango and dragon fruit", [], ["kiwi", "mango", "dragon fruit"], true],
+    ["kiwi, mango and dragon fruit", [], ["kiwi", "mango"], false],
+    ["kiwi", [], ["kiwi"], true],
+    ["kiwi", [], [], false],
+    // Saved once, but the part we can enforce was taken off again.
+    ["coconut milk", [], ["coconut milk"], false],
+    ["coconut milk", ["dairy"], ["coconut milk"], true],
+    ["coconut milk", ["dairy"], ["coconut"], true],
+    ["coconut milk", ["dairy"], [], false],
+    // Other names that share a word with this one say nothing about it.
+    ["star fruit", [], ["star anise", "dragon fruit"], false],
+    ["flour", [], [], false],
+    ["flour", [], ["flour"], true],
+    ["🥜", [], [], false],
+    ["🥜", [], ["🥜"], true],
+  ])("knows whether %j is covered by %j and %j", (phrase, allergens, unverifiable, held) => {
+    expect(holdsAllergy({ allergens, unverifiableAllergens: unverifiable }, phrase)).toBe(held);
   });
 
   it("infers fish from the name when the labels omit it", () => {

@@ -6,7 +6,7 @@ export type Placement =
   | { kind: "second_yes"; quote: Quote }
   /** Refused before anything was ordered. */
   | { kind: "refused"; message: string; code: string }
-  /** Two attempts got no answer. The order may exist, so the user must check before retrying. */
+  /** The answer got lost. The order may exist, so the user must check before retrying. */
   | { kind: "unknown" };
 
 type PlaceApi = Pick<typeof api, "place" | "order">;
@@ -30,7 +30,8 @@ export async function placeOrder(
       if (error.outcomeUnknown) continue;
       const orderId = error.details.order_id;
       if (error.code === "CONFIRMATION_USED" && typeof orderId === "string") {
-        return { kind: "placed", order: await client.order(orderId) };
+        const order = await client.order(orderId).catch(() => null);
+        return order ? { kind: "placed", order } : { kind: "unknown" };
       }
       return { kind: "refused", message: error.message, code: error.code };
     }
