@@ -41,6 +41,11 @@ interface TicketContextValue {
   reveals: number;
 }
 
+/** Stays until an order or a new quote settles it. Editing the cart does not. */
+const UNSURE =
+  "We lost the connection and cannot tell whether that went through. Check Orders before trying again.";
+const unlessUnsure = (problem: string | null) => (problem === UNSURE ? problem : null);
+
 const TicketContext = createContext<TicketContextValue | null>(null);
 
 export function useTicket(): TicketContextValue {
@@ -62,7 +67,8 @@ export function TicketProvider({
 }) {
   const queryClient = useQueryClient();
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [quotedAt, setQuotedAt] = useState(0);
+  /** Carts read before this say nothing new about the quote. */
+  const [checkedAt, setCheckedAt] = useState(0);
   /** The user went back to the cart. The quote still counts until they change something. */
   const [editing, setEditing] = useState(false);
   const [voided, setVoided] = useState<{ total: number } | null>(null);
@@ -71,6 +77,7 @@ export function TicketProvider({
   const [orderInFront, setOrderInFront] = useState(false);
   const [reveals, setReveals] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  const unsure = problem === UNSURE;
   /** An order was just placed from this cart, and we have not read what is left of it. */
   const [cartInDoubt, setCartInDoubt] = useState(false);
 
@@ -78,7 +85,8 @@ export function TicketProvider({
   const { data: cart, dataUpdatedAt: cartReadAt } = useQuery({
     queryKey: CART_KEY,
     queryFn: api.cart,
-    refetchInterval: group ? GROUP_POLL_MS : false,
+    // After a lost answer the next reading settles what happened, once the connection is back.
+    refetchInterval: group || (unsure && quote) ? GROUP_POLL_MS : false,
   });
   const order = useLiveOrder(orderId, activeOrder);
 
@@ -87,7 +95,7 @@ export function TicketProvider({
       // A poll that left before this edit would bring the old cart back.
       await queryClient.cancelQueries({ queryKey: CART_KEY });
       queryClient.setQueryData(CART_KEY, next);
-      setProblem(null);
+      setProblem(unlessUnsure);
       setVoided(quote && next.items.length > 0 ? { total: quote.total } : null);
       setQuote(null);
       setEditing(false);
@@ -98,10 +106,9 @@ export function TicketProvider({
 
   const applyQuote = useCallback(
     async (next: Quote) => {
-      // Only a cart read after the quote can say that it no longer counts.
       await queryClient.cancelQueries({ queryKey: CART_KEY });
       setQuote(next);
-      setQuotedAt(Date.now());
+      setCheckedAt(Date.now());
       setEditing(false);
       setOrderInFront(false);
       setVoided(null);
@@ -109,14 +116,6 @@ export function TicketProvider({
     },
     [queryClient],
   );
-
-  // A friend's pick changes the cart from outside this page, and voids the quote like any edit.
-  useEffect(() => {
-    if (!quote || !cart || cartReadAt <= quotedAt || sameDishes(quote.items, cart.items)) return;
-    setVoided(cart.items.length > 0 ? { total: quote.total } : null);
-    setQuote(null);
-    setEditing(false);
-  }, [quote, quotedAt, cart, cartReadAt]);
 
   const applyOrder = useCallback(
     (next: Order) => {
@@ -145,11 +144,11 @@ export function TicketProvider({
   );
 
   const doubtQuote = useCallback(() => {
-    setProblem(
-      "We lost the connection and cannot tell whether that went through. Check Orders before trying again.",
-    );
+    setProblem(UNSURE);
+    // Every reading can lead to another try, so a try must not lead straight to another reading.
+    if (!unsure) void queryClient.invalidateQueries({ queryKey: CART_KEY });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
-  }, [queryClient]);
+  }, [queryClient, unsure]);
 
   // A lapsed quote would only be refused, so take the button away when its time is up.
   useEffect(() => {
@@ -157,7 +156,11 @@ export function TicketProvider({
     const timer = setTimeout(
       () => {
         setQuote(null);
-        setProblem("That quote lapsed after ten minutes. Review the order again for a fresh one.");
+        setProblem(
+          (last) =>
+            unlessUnsure(last) ??
+            "That quote lapsed after ten minutes. Review the order again for a fresh one.",
+        );
       },
       Math.max(0, new Date(quote.expires_at).getTime() - Date.now()),
     );
@@ -192,6 +195,24 @@ export function TicketProvider({
     },
     onError: (error) => setProblem(error.message),
   });
+
+  // A cart that changed outside this page voids the quote like any edit: a friend picked something.
+  // After a lost answer it may also be empty because the order went through. Then the same yes is
+  // sent again. It finds that order, and cannot place another one from a cart that has changed.
+  const { mutate: sendYes, isPending: placing } = place;
+  useEffect(() => {
+    if (placing || !quote || !cart || cartReadAt <= checkedAt) return;
+    if (sameDishes(quote.items, cart.items)) return;
+    if (unsure) {
+      setCheckedAt(cartReadAt);
+      sendYes(quote.confirmation_id);
+      return;
+    }
+    setVoided(cart.items.length > 0 ? { total: quote.total } : null);
+    setQuote(null);
+    setEditing(false);
+  }, [placing, unsure, quote, checkedAt, cart, cartReadAt, sendYes]);
+
   const cancel = useMutation({
     mutationFn: api.cancelOrder,
     onSuccess: applyOrder,
@@ -203,7 +224,7 @@ export function TicketProvider({
 
   const editCart = useCallback(
     async (change: CartEdit): Promise<ApiError | null> => {
-      setProblem(null);
+      setProblem(unlessUnsure);
       try {
         await edit.mutateAsync(change);
         return null;
@@ -232,7 +253,7 @@ export function TicketProvider({
       },
       onEdit: () => {
         setEditing(true);
-        setProblem(null);
+        setProblem(unlessUnsure);
       },
       onCancelOrder: (id) => cancel.mutate(id),
       onNewOrder: () => setOrderId(null),

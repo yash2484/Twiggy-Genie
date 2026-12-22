@@ -397,7 +397,11 @@ describe("privacy", () => {
     await changeRules(host, { city: "Pune" });
     const refused = await refusalOf(asha.pick(dal));
     expect(refused.code).toBe("OUT_OF_DELIVERY_AREA");
-    expect(JSON.stringify([refused, await asha.view()])).not.toMatch(/Pune/);
+    const view = await asha.view();
+    expect(JSON.stringify([refused, view])).not.toMatch(/Pune/);
+    // A ride of 2,000 minutes would give the city away.
+    expect(view.restaurant?.travel_minutes).toBeNull();
+    for (const dish of view.dishes) expect(dish.eta_minutes).toBe(dish.prep_minutes);
   });
 
   it("calls a host without a name a friend", async () => {

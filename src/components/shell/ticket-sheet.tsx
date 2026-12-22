@@ -8,7 +8,8 @@ import { cn } from "../ui/cn";
 
 export interface Strip {
   label: string;
-  amount: number;
+  /** Null when the strip is only there to open the sheet. */
+  amount: number | null;
   pink?: boolean;
 }
 
@@ -19,7 +20,7 @@ export function TicketSheet({
   children,
 }: {
   /** Null when there is nothing worth a strip. */
-  strip: Strip | null;
+  strip: Strip | "" | null;
   /** Going up opens the sheet. */
   reveals?: number;
   children: ReactNode;
@@ -49,7 +50,7 @@ export function TicketSheet({
         >
           <span className="font-semibold first-letter:uppercase">{strip.label}</span>
           <span className="numeric flex items-center gap-1.5 font-bold text-lg">
-            {price(strip.amount)}
+            {strip.amount !== null && price(strip.amount)}
             <ChevronUp aria-hidden size={18} />
             <span className="sr-only">Open ticket</span>
           </span>

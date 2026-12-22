@@ -62,10 +62,10 @@ export function TicketAside({ children }: { children: ReactNode }) {
   );
 }
 
-function summary(state: TicketState): Strip | null {
+function summary(state: TicketState, problem: string | null): Strip | null {
   switch (state.kind) {
     case "empty":
-      return null;
+      return problem === null ? null : { label: "About your last order", amount: null };
     case "draft": {
       const count = state.cart.items.reduce((sum, item) => sum + item.quantity, 0);
       return {
@@ -86,9 +86,9 @@ function summary(state: TicketState): Strip | null {
 }
 
 export function TicketStrip() {
-  const { state, reveals } = useTicket();
+  const { state, problem, reveals } = useTicket();
   return (
-    <TicketSheet strip={summary(state)} reveals={reveals}>
+    <TicketSheet strip={summary(state, problem)} reveals={reveals}>
       <LiveTicket />
     </TicketSheet>
   );

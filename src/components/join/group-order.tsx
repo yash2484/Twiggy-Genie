@@ -79,7 +79,11 @@ export function GroupOrder({
           {restaurant ? (
             <MenuBody
               restaurant={restaurant}
-              away={`${restaurant.travel_minutes} min from ${host.middle}`}
+              away={
+                restaurant.travel_minutes === null
+                  ? `does not deliver to ${host.middle} now`
+                  : `${restaurant.travel_minutes} min from ${host.middle}`
+              }
               intro={
                 <p className="wrap-anywhere mt-3 max-w-prose">
                   You are picking as <span className="font-semibold">{group.joined_as}</span>.{" "}
@@ -110,12 +114,12 @@ export function GroupOrder({
       <Dock>
         <TicketSheet
           strip={
-            count === 0
-              ? null
-              : {
+            count > 0
+              ? {
                   label: `${count} ${count === 1 ? "dish" : "dishes"} picked`,
                   amount: group.total,
                 }
+              : leftBehind && { label: "Your dishes came off", amount: null }
           }
         >
           {slip}

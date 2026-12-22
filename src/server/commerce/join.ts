@@ -295,6 +295,9 @@ async function openView(
   const member = await findMember(db, group.id, ctx.userId);
   const restaurant = group.restaurantId ? await requireRestaurant(db, group.restaurantId) : null;
   const menu = restaurant ? await dishesAt(db, restaurant.id) : [];
+  // Without a delivery there is no travel time, and a ride of 2,000 minutes would name the host's city.
+  const delivers = restaurant?.city === group.deliverTo.city;
+  const travel = restaurant && delivers ? travelMinutes(restaurant, group.deliverTo) : null;
   const mine = member
     ? await db
         .select({ dish: dishes, quantity: groupPicks.quantity })
@@ -306,15 +309,14 @@ async function openView(
   return {
     state: "open",
     host_name: hostNameOf(group),
-    restaurant: restaurant && toRestaurant(restaurant, group.deliverTo),
+    restaurant: restaurant && {
+      ...toRestaurant(restaurant, group.deliverTo),
+      travel_minutes: travel,
+    },
     joined_as: member?.name ?? null,
     dishes: restaurant
       ? menu.map((dish) =>
-          toDish(
-            dish,
-            travelMinutes(restaurant, group.deliverTo),
-            violationsFor(dish, profile, group, restaurant),
-          ),
+          toDish(dish, travel ?? 0, violationsFor(dish, profile, group, restaurant)),
         )
       : [],
     mine: mine.map(toCartItem),

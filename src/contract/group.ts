@@ -60,8 +60,15 @@ export const joinedGroupSchema = z.object({
   state: z.enum(["open", "ordered"]),
   host_name: z.string().nullable().describe("Null when the host is a guest, who has no name"),
   restaurant: restaurantSchema
+    .extend({
+      travel_minutes: restaurantSchema.shape.travel_minutes
+        .nullable()
+        .describe(
+          "To the host. Null when it does not deliver there, because a long ride names a city",
+        ),
+    })
     .nullable()
-    .describe("Null while the host's cart is empty. Travel time is to the host"),
+    .describe("Null while the host's cart is empty"),
   joined_as: z.string().nullable().describe("The caller's name in the group. Null before joining"),
   dishes: z
     .array(dishSchema)

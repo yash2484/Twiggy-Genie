@@ -45,9 +45,14 @@ export function Ticket({ state, busy, problem, friends, ...actions }: TicketProp
         <Slip title="Ticket">
           <div className="flex min-h-44 flex-col justify-center gap-1.5 text-carbon">
             <p className="font-semibold text-xl leading-tight">Nothing on it yet</p>
-            <p className="text-carbon-soft">
-              Add a dish or ask Genie. Nothing is ordered until you say yes.
-            </p>
+            {/* The problem may be that an order went through without an answer. */}
+            {problem ? (
+              <Problem>{problem}</Problem>
+            ) : (
+              <p className="text-carbon-soft">
+                Add a dish or ask Genie. Nothing is ordered until you say yes.
+              </p>
+            )}
           </div>
           {friends}
         </Slip>

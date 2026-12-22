@@ -1,7 +1,8 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import type { Dish, Restaurant } from "@/contract/tools";
+import type { JoinedGroup } from "@/contract/group";
+import type { Dish } from "@/contract/tools";
 import { Button } from "../ui/button";
 import { DishRowSkeleton, Skeleton } from "../ui/skeleton";
 
@@ -14,7 +15,7 @@ export function MenuBody({
   warnings,
   renderDish,
 }: {
-  restaurant: Restaurant;
+  restaurant: NonNullable<JoinedGroup["restaurant"]>;
   /** "18 min away", or whose door it is measured from. */
   away: string;
   intro?: ReactNode;
