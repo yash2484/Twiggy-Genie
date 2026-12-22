@@ -1,13 +1,21 @@
 import { eq } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LOCALITIES } from "@/domain/localities";
 import { accessTokens } from "@/server/db/schema";
-import { profileInputSchema, requireProfile, saveProfile } from "@/server/identity/profiles";
+import { adoptGuest } from "@/server/identity/guests";
+import {
+  addAllergens,
+  profileInputSchema,
+  requireProfile,
+  saveProfile,
+} from "@/server/identity/profiles";
 import { issueToken, revokeToken, verifyToken } from "@/server/identity/tokens";
+import { newCustomer, seedCatalogue } from "./support/commerce";
 import { createTestDb } from "./support/db";
 import { newUser } from "./support/users";
 
-const { db, pool } = createTestDb();
+const { db, pool } = createTestDb(10);
+beforeAll(() => seedCatalogue(db));
 afterAll(() => pool.end());
 
 describe("eval users", () => {
@@ -97,5 +105,75 @@ describe("profiles", () => {
 
   it("refuses commerce for a user without a profile", async () => {
     await expect(requireProfile(db, "missing")).rejects.toMatchObject({ code: "PROFILE_REQUIRED" });
+  });
+
+  it("keeps every allergy when several are added at the same moment", async () => {
+    const { userId } = await newUser(db, { allergens: ["egg"] });
+    const added = ["peanut", "soy", "dairy", "sesame", "gluten"];
+    await Promise.all(added.map((allergen) => addAllergens(db, userId, [allergen])));
+    const profile = await requireProfile(db, userId);
+    expect(profile.allergens).toEqual(["dairy", "egg", "gluten", "peanut", "soy"]);
+    expect(profile.unverifiableAllergens).toEqual(["sesame"]);
+    expect(profile.version).toBe(6);
+  });
+
+  it("does not undo a profile save when an allergy is added at the same moment", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { userId } = await newUser(db);
+      const values = profileInputSchema.parse({ diet: "veg", city: "Pune" });
+      await Promise.all([saveProfile(db, userId, values), addAllergens(db, userId, ["peanut"])]);
+      expect(await requireProfile(db, userId)).toMatchObject({ diet: "veg", city: "Pune" });
+    }
+  });
+
+  it("refuses a save made from a page that is out of date", async () => {
+    const { userId } = await newUser(db);
+    await addAllergens(db, userId, ["peanut"]);
+    const values = profileInputSchema.parse({ diet: "veg", city: "Pune" });
+    await expect(saveProfile(db, userId, values, 1)).rejects.toMatchObject({ status: 409 });
+    expect((await requireProfile(db, userId)).allergens).toEqual(["peanut"]);
+    expect(await saveProfile(db, userId, values, 2)).toMatchObject({ version: 3, diet: "veg" });
+  });
+
+  it.each([{ budget: 0.001 }, { address: "12 MG\u0000Road" }, { allergens: ["pea\u0000nut"] }])(
+    "rejects %j before it reaches the database",
+    (broken) => {
+      const parsed = profileInputSchema.safeParse({ diet: "veg", city: "Pune", ...broken });
+      expect(parsed.success).toBe(false);
+    },
+  );
+});
+
+describe("a guest who signs in", () => {
+  it("cannot use a guest's preview on the account's own cart", async () => {
+    // Both carts and both profiles are at the same version, so only the owner tells them apart.
+    const guest = await newCustomer(db);
+    const account = await newCustomer(db, { diet: "veg", allergens: ["peanut"] });
+    await guest.call("add_to_cart", { dish_id: "D0002" });
+    await account.call("add_to_cart", { dish_id: "D0001" });
+    const quote = await guest.call("preview_order", {});
+
+    await adoptGuest(db, { guestId: guest.userId, userId: account.userId });
+    const refusal = await account.refused("place_order", {
+      confirmation_id: quote.confirmation_id,
+    });
+    expect(refusal.code).toBe("CONFIRMATION_NOT_FOUND");
+  });
+
+  it("keeps their orders", async () => {
+    const guest = await newCustomer(db);
+    const account = await newCustomer(db);
+    await guest.call("add_to_cart", { dish_id: "D0001" });
+    const { confirmation_id } = await guest.call("preview_order", {});
+    const { order } = await guest.call("place_order", { confirmation_id });
+
+    await adoptGuest(db, { guestId: guest.userId, userId: account.userId });
+    expect((await account.call("track_order", {})).order_id).toBe(order?.order_id);
+    // The used id still answers with the order it placed, so a lost reply can be recovered.
+    const again = await account.refused("place_order", { confirmation_id });
+    expect(again).toMatchObject({
+      code: "CONFIRMATION_USED",
+      details: { order_id: order?.order_id },
+    });
   });
 });

@@ -61,6 +61,7 @@ export function ProfileForm({
       city,
       address: [door.trim(), area].filter(Boolean).join(", ") || null,
       location: LOCALITIES[city][area],
+      version: initial?.version,
     });
     if (problem) {
       setSaving(false);

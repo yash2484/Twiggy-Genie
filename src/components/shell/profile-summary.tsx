@@ -12,6 +12,8 @@ export interface ProfileFacts {
   allergens: Allergen[];
   unverifiableAllergens: string[];
   budget: number | null;
+  /** Goes up with every change, so a form can tell that it is out of date. */
+  version: number;
 }
 
 /** The rules every search and order is held to, always in view because they always apply. */

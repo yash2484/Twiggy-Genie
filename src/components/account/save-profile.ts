@@ -9,6 +9,8 @@ export interface ProfileBody {
   city: City;
   address: string | null;
   location: Coordinates | undefined;
+  /** The profile this form was filled from. The save is refused if it has changed since. */
+  version?: number;
 }
 
 /** Returns an error message, or null when the profile was saved. */

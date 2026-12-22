@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { plainText } from "@/contract/text";
 import { accessTokens } from "@/server/db/schema";
 import { HttpError } from "@/server/errors";
 import { asUser } from "@/server/http/as-user";
@@ -37,7 +38,7 @@ export function GET(request: Request) {
   );
 }
 
-const createSchema = z.object({ label: z.string().trim().min(1).max(40) });
+const createSchema = z.object({ label: plainText(40).trim().min(1) });
 
 /** Shows the new token once. A bearer token cannot mint another, so a leak cannot renew itself. */
 export function POST(request: Request) {

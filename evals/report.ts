@@ -11,6 +11,8 @@ export interface Price {
   /** US dollars per million tokens. */
   input: number;
   output: number;
+  cacheRead: number;
+  cacheWrite: number;
 }
 
 const mean = (values: number[]) =>
@@ -26,10 +28,10 @@ export function summarize(results: Result[], price: Price | null) {
   const turns = results.flatMap(({ transcript }) => transcript.exchanges);
   // A plain yes or no never reaches the model, and would flatter the latency of the rest.
   const modelTurns = turns.filter(({ metrics }) => metrics?.model);
-  const tokens = {
-    input: turns.reduce((sum, { metrics }) => sum + (metrics?.input_tokens ?? 0), 0),
-    output: turns.reduce((sum, { metrics }) => sum + (metrics?.output_tokens ?? 0), 0),
-  };
+  const count = (kind: "input" | "output" | "cache_read" | "cache_write") =>
+    turns.reduce((sum, { metrics }) => sum + (metrics?.[`${kind}_tokens`] ?? 0), 0);
+  const tokens = { input: count("input"), output: count("output") };
+  const cached = { read: count("cache_read"), write: count("cache_write") };
   const group = (impossible: boolean) => {
     const members = results.filter(({ verdict }) => verdict.impossible === impossible);
     return { passed: members.filter(({ verdict }) => verdict.success).length, of: members.length };
@@ -60,8 +62,12 @@ export function summarize(results: Result[], price: Price | null) {
       input: tokens.input / Math.max(1, results.length),
       output: tokens.output / Math.max(1, results.length),
     },
+    cacheReadShare: cached.read / Math.max(1, tokens.input),
     usdPerIntent: price
-      ? (tokens.input * price.input + tokens.output * price.output) /
+      ? ((tokens.input - cached.read - cached.write) * price.input +
+          cached.read * price.cacheRead +
+          cached.write * price.cacheWrite +
+          tokens.output * price.output) /
         1_000_000 /
         Math.max(1, results.length)
       : null,
@@ -85,6 +91,7 @@ export function toMarkdown(results: Result[], price: Price | null): string {
     `| Messages per intent | ${total.messagesPerIntent.toFixed(1)} |`,
     `| Time per model reply, p50 and p95 | ${seconds(total.modelTurnMs.p50)}, ${seconds(total.modelTurnMs.p95)} |`,
     `| Tokens per intent, in and out | ${Math.round(total.tokensPerIntent.input)}, ${Math.round(total.tokensPerIntent.output)} |`,
+    `| Input read from the cache | ${Math.round(total.cacheReadShare * 100)}% |`,
     `| Cost per intent | ${total.usdPerIntent === null ? "not priced" : `$${total.usdPerIntent.toFixed(5)}`} |`,
   ];
   const failed = results.filter(({ verdict }) => !verdict.success);

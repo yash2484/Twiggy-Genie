@@ -189,6 +189,26 @@ describe("place_order", () => {
     expect((await place(user, quote.confirmation_id)).status).toBe("placed");
   });
 
+  it("orders what the user was shown or nothing, even if the versions agree", async () => {
+    const user = await newCustomer(db);
+    const quote = await previewOf(user);
+    const other = await newCustomer(db);
+    const otherQuote = await previewOf(other, "D0002", 3);
+    const [foreign] = await db
+      .select()
+      .from(quotes)
+      .where(eq(quotes.id, otherQuote.confirmation_id));
+    await db
+      .update(quotes)
+      .set({ lines: foreign?.lines, totalPaise: foreign?.totalPaise })
+      .where(eq(quotes.id, quote.confirmation_id));
+    expect(await refusedPlace(user, quote.confirmation_id)).toMatchObject({
+      code: "CONFIRMATION_STALE",
+      details: { changed: ["cart"] },
+    });
+    expect(await ordersOf(user)).toEqual([]);
+  });
+
   it("is stale after a profile change", async () => {
     const user = await newCustomer(db);
     const quote = await previewOf(user);

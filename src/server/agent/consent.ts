@@ -145,9 +145,13 @@ const byLength = (phrases: string[]) =>
 const YES_PHRASES = byLength(YES);
 const NO_PHRASES = byLength(NO);
 
+/** What may sit around a yes without changing it. Any other symbol, such as 👎 or ❌, might. */
+const HARMLESS =
+  /[\p{L}\p{M}\p{N}\s.,!'"’‘“”…;:()\-–—₹।]|👍|👌|🙏|😊|🙂|😀|😃|😄|😁|😋|🤤|🎉|✅|✔|❤|\p{Emoji_Modifier}/gu;
+
 function tokenize(text: string): string[] {
   return text
-    .normalize("NFC")
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/['’]/g, "")
     .replace(/[^\p{L}\p{M}\p{N}₹?]+/gu, " ")
@@ -179,7 +183,7 @@ export function readReply(text: string): Reply {
   if (tokens.some((token) => token.includes("?"))) return "other";
   // "ha" is a Hinglish yes. "ha ha" is laughter.
   if (/\bha ha\b/.test(tokens.join(" "))) return "other";
-  if (madeOf(tokens, YES_PHRASES)) return "yes";
+  if (madeOf(tokens, YES_PHRASES)) return text.replace(HARMLESS, "") === "" ? "yes" : "other";
   if (madeOf(tokens, NO_PHRASES)) return "no";
   return "other";
 }

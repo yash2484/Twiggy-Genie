@@ -41,9 +41,11 @@ npm run db:demo                # the test logins above
 npm run dev                    # http://localhost:3000
 ```
 
-Genie needs a model. Set `GENIE_BASE_URL`, `GENIE_API_KEY` and `GENIE_MODEL` to any OpenAI-compatible endpoint with tool calling. Without them Genie says it is offline, and browsing, ordering and MCP still work.
+Genie runs on Claude Sonnet 5.6. Put a key from the [Claude Console](https://platform.claude.com) in `GENIE_API_KEY`. To use another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`. Without a key Genie says it is offline, and browsing, ordering and MCP still work.
 
-`npm run db:down` stops the database and keeps the data.
+For a production build, run `npm run build` and then `npm start`.
+
+`npm run db:down` stops the database and keeps the data. The separate test database is made when the Docker volume is first created. If you had the volume before that, create it once: `docker compose exec postgres createdb -U twiggy twiggy_test`.
 
 ## Connect your own assistant
 
@@ -100,7 +102,7 @@ There is no model in the judge. It compares the ticket, quotes and orders with t
 Results: **not run yet.** They need a model provider. This section will hold the success rate, violations, tool calls, latency and cost.
 
 ```sh
-npm run eval -- --price 0.30,2.50        # dollars per million input and output tokens
+npm run eval -- --price 2,10,0.1,2.5     # dollars per million tokens: input, output, cache read, cache write
 npm run eval -- --only 1,5,8 --url https://your-deployment
 ```
 
@@ -108,9 +110,11 @@ npm run eval -- --only 1,5,8 --url https://your-deployment
 
 ```sh
 npm test                    # unit and integration tests against a separate Postgres database
-npm run test:conformance    # 328 black-box checks of a running server, over HTTP
+npm run test:conformance    # 328 black-box checks, over HTTP, of the server on localhost:3000
 npm run lint && npm run typecheck
 ```
+
+The conformance suite needs the app running. Set `BASE_URL` to test another address.
 
 The [conformance suite](tests/conformance/README.md) was written by an agent that could see the contract and the dataset but not the server code. It found a real bug: asking for "chicken biryani" in Delhi returned kathi rolls from a place called Biryani Express, because the search also matched restaurant names.
 
@@ -134,3 +138,5 @@ Changes made after review or a failing check:
 - A delivery point far from its city broke checkout with a database error. The profile API now refuses it.
 - "Show on ticket" did nothing when a cart was open. Found by clicking through the app.
 - One conformance check was removed because it tested the MCP SDK's header parsing, not this server.
+- A guest's unused quote moved to their account at sign-in and could order dishes the account's rules forbid. Found by an independent review, by a third Opus that had not written any of the code. Orders now also check that the quote and the cart hold the same dishes.
+- Two chats adding an allergy at the same moment lost one of them. Found by the same review. The profile row is now locked.

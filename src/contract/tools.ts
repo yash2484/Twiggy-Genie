@@ -3,6 +3,7 @@ import { ALLERGENS } from "@/domain/allergens";
 import { CITIES } from "@/domain/cities";
 import { DIETS, VEG_TYPES } from "@/domain/diet";
 import { ERROR_CODES } from "./errors";
+import { plainText } from "./text";
 
 /**
  * The public tool contract. The MCP server advertises these schemas, the REST API returns the
@@ -18,12 +19,9 @@ import { ERROR_CODES } from "./errors";
 const rupees = z.number().nonnegative();
 const instant = z.iso.datetime();
 
-export const restaurantIdSchema = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .describe("Restaurant id, e.g. R001");
-export const dishIdSchema = z.string().trim().toUpperCase().describe("Dish id, e.g. D0001");
+const idSchema = plainText(64).trim();
+export const restaurantIdSchema = idSchema.toUpperCase().describe("Restaurant id, e.g. R001");
+export const dishIdSchema = idSchema.toUpperCase().describe("Dish id, e.g. D0001");
 
 export const MAX_QUANTITY_PER_DISH = 50;
 
@@ -172,18 +170,11 @@ export const toolContract = {
     description:
       "Find open restaurants in the user's delivery city with dishes they can eat. The user's diet and allergies are always applied. Every filter must be met by the same dish. Returns dish ids for add_to_cart. An empty result means nothing suitable exists: say so instead of guessing.",
     input: z.object({
-      query: z
-        .string()
+      query: plainText(80)
         .trim()
-        .max(80)
         .optional()
         .describe("Words from a dish or restaurant name, e.g. 'paneer biryani'"),
-      cuisine: z
-        .string()
-        .trim()
-        .max(40)
-        .optional()
-        .describe("e.g. Chinese, South Indian, Desserts"),
+      cuisine: plainText(40).trim().optional().describe("e.g. Chinese, South Indian, Desserts"),
       veg_only: z.boolean().optional(),
       jain_only: z.boolean().optional(),
       max_price: z.number().positive().optional().describe("Highest price for one dish, in rupees"),
@@ -192,7 +183,7 @@ export const toolContract = {
       min_spice: z.int().min(0).max(5).optional().describe("Use 3 or more for 'spicy'"),
       max_spice: z.int().min(0).max(5).optional().describe("Use 1 or less for 'mild'"),
       exclude_allergens: z
-        .array(z.string().trim().min(1).max(40))
+        .array(plainText(40).trim().min(1))
         .max(20)
         .optional()
         .describe("Extra allergens to avoid. Those on the profile are already excluded"),
@@ -292,7 +283,7 @@ export const toolContract = {
     description:
       "Place the previewed order. Call only after the user has seen the preview and clearly said yes. If status is 'reconfirmation_required', nothing was ordered: tell the user the total again and call this with the new confirmation_id only after a second yes.",
     input: z.object({
-      confirmation_id: z.string().trim().min(1).describe("From preview_order. Works once"),
+      confirmation_id: idSchema.min(1).describe("From preview_order. Works once"),
     }),
     output: z.object({
       status: z.enum(["placed", "reconfirmation_required"]),
@@ -306,14 +297,14 @@ export const toolContract = {
     title: "Track an order",
     description:
       "Get the status and timeline of an order. Without an order_id, uses the latest one.",
-    input: z.object({ order_id: z.string().trim().min(1).optional() }),
+    input: z.object({ order_id: idSchema.min(1).optional() }),
     output: orderSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   cancel_order: {
     title: "Cancel an order",
     description: "Cancel an order. Possible until the kitchen starts preparing it.",
-    input: z.object({ order_id: z.string().trim().min(1) }),
+    input: z.object({ order_id: idSchema.min(1) }),
     output: orderSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   },

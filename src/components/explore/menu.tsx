@@ -89,7 +89,12 @@ export function Menu({ restaurantId }: { restaurantId: string }) {
           </p>
         ))}
       </header>
-      {list(orderable)}
+      <h2 className="sr-only">Menu</h2>
+      {orderable.length > 0
+        ? list(orderable)
+        : restaurant.is_open && (
+            <p className="pt-6 text-lg">Nothing on this menu fits your food rules.</p>
+          )}
       {blocked.length > 0 && (
         <section className="mt-6 border-line border-t pt-6">
           <h2 className="text-xl">

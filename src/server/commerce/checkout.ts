@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import type { Quote, ToolArgs, ToolOutput } from "@/contract/tools";
@@ -123,8 +124,12 @@ export async function placeOrder(
 /** The quote must still describe the world: same cart, same profile, same prices, all allowed. */
 function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCart {
   const lines = allLines(cart);
-  // A group's dishes also leave when it runs out, which is not an edit and bumps no version.
-  const sameCart = cart.version === quote.cartVersion && lines.length === quote.lines.length;
+  // The order is written from the quote, but the rules below are checked on the cart, so they must
+  // hold the same dishes. The version alone does not say so: a group's dishes also leave when it
+  // runs out, which is not an edit.
+  const sameCart =
+    cart.version === quote.cartVersion &&
+    isDeepStrictEqual(contents(quote.lines), contents(lines.map(toQuotedLine)));
   const edited = [
     sameCart ? null : "cart",
     profile.version === quote.profileVersion ? null : "profile",
@@ -149,6 +154,9 @@ function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCar
   }
   return { cart, restaurant: cart.restaurant, profile, assessment };
 }
+
+const contents = (lines: QuotedLine[]) =>
+  lines.map(({ dishId, quantity, friend }) => [dishId, quantity, friend?.memberId]);
 
 function stale(reason: string, details: CommerceError["details"]): CommerceError {
   return new CommerceError(
