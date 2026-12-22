@@ -9,6 +9,7 @@ import { orders, type QuotedLine, quotes, type ReconfirmReason } from "../db/sch
 import { type Profile, requireProfile } from "../identity/profiles";
 import { overBy } from "./budget";
 import {
+  allLines,
   assessCart,
   type CartAssessment,
   type CartLine,
@@ -21,6 +22,7 @@ import { clearCart } from "./cart-edit";
 import type { RestaurantRow } from "./catalogue";
 import type { CommerceContext } from "./context";
 import { refusal } from "./eligibility";
+import { endGroup } from "./friends";
 import { newOrderId, toOrder } from "./orders";
 import { toRestaurant } from "./projection";
 import { buildSchedule } from "./schedule";
@@ -40,7 +42,7 @@ interface CheckedCart {
 
 export async function previewOrder(ctx: CommerceContext): Promise<ToolOutput<"preview_order">> {
   return ctx.db.transaction(async (tx) => {
-    const cart = await loadCart(tx, ctx.userId, "share");
+    const cart = await loadCart(tx, ctx, "share");
     const profile = await requireProfile(tx, ctx.userId);
     const assessment = assessCart(cart, profile);
     if (!cart.restaurant || assessment.violations.length > 0) throw refusal(assessment.violations);
@@ -54,7 +56,7 @@ export async function placeOrder(
   args: ToolArgs<"place_order">,
 ): Promise<ToolOutput<"place_order">> {
   return ctx.db.transaction(async (tx) => {
-    const cart = await loadCart(tx, ctx.userId, "update");
+    const cart = await loadCart(tx, ctx, "update");
     const [quote] = await tx
       .select()
       .from(quotes)
@@ -86,7 +88,7 @@ export async function placeOrder(
         status: "reconfirmation_required",
         order: null,
         next_confirmation: next,
-        message: reconfirmMessage(checked.assessment),
+        message: reconfirmMessage(checked),
       };
     }
 
@@ -107,6 +109,7 @@ export async function placeOrder(
       .returning();
     if (!row) throw new Error("Order insert returned no row");
     await clearCart(tx, ctx, cart.version);
+    await endGroup(tx, ctx.userId, { orderId: row.id, now });
     const order = toOrder(row, checked.restaurant.name, now);
     return {
       status: "placed",
@@ -119,8 +122,11 @@ export async function placeOrder(
 
 /** The quote must still describe the world: same cart, same profile, same prices, all allowed. */
 function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCart {
+  const lines = allLines(cart);
+  // A group's dishes also leave when it runs out, which is not an edit and bumps no version.
+  const sameCart = cart.version === quote.cartVersion && lines.length === quote.lines.length;
   const edited = [
-    cart.version === quote.cartVersion ? null : "cart",
+    sameCart ? null : "cart",
     profile.version === quote.profileVersion ? null : "profile",
   ].filter((change) => change !== null);
   if (edited.length > 0) {
@@ -134,7 +140,7 @@ function recheck(quote: QuoteRow, cart: CartState, profile: Profile): CheckedCar
     throw stale(message, { ...details, changed: ["availability"] });
   }
   const quotedPrices = new Map(quote.lines.map((line) => [line.dishId, line.unitPricePaise]));
-  if (cart.lines.some(({ dish }) => quotedPrices.get(dish.id) !== dish.pricePaise)) {
+  if (lines.some(({ dish }) => quotedPrices.get(dish.id) !== dish.pricePaise)) {
     throw stale("A price changed after this preview.", {
       changed: ["price"],
       quoted_total: paiseToRupees(quote.totalPaise),
@@ -167,21 +173,27 @@ async function alreadyUsed(tx: DbExecutor, quote: QuoteRow): Promise<CommerceErr
   );
 }
 
-function reconfirmReasons({ totalPaise, limit }: CartAssessment): ReconfirmReason[] {
+function reconfirmReasons({ totalPaise, ownPaise, limit }: CartAssessment): ReconfirmReason[] {
   const reasons: ReconfirmReason[] = [];
   if (totalPaise > HIGH_VALUE_THRESHOLD_PAISE) reasons.push("ABOVE_2000");
-  if (overBy(totalPaise, limit) > 0) reasons.push("OVER_BUDGET");
+  if (overBy(ownPaise, limit) > 0) reasons.push("OVER_BUDGET");
   return reasons;
 }
 
-function reconfirmMessage(assessment: CartAssessment): string {
-  const { totalPaise, limit } = assessment;
-  const because = reconfirmReasons(assessment).map((reason) =>
-    reason === "ABOVE_2000"
-      ? `above ${formatRupees(HIGH_VALUE_THRESHOLD_PAISE)}`
-      : `${formatRupees(overBy(totalPaise, limit))} over the spending limit`,
-  );
-  return `Nothing is ordered yet. The total is ${formatRupees(totalPaise)}, which is ${because.join(" and ")}. Ask for a second yes, then place the order with the new confirmation id.`;
+function reconfirmMessage({ cart, assessment }: CheckedCart): string {
+  const { totalPaise, ownPaise, limit } = assessment;
+  const reasons = reconfirmReasons(assessment);
+  const large = reasons.includes("ABOVE_2000")
+    ? `above ${formatRupees(HIGH_VALUE_THRESHOLD_PAISE)}`
+    : null;
+  const over = reasons.includes("OVER_BUDGET")
+    ? `${formatRupees(overBy(ownPaise, limit))} over the spending limit`
+    : null;
+  // In a group the limit covers only the host's own dishes, so it is no fact about the total.
+  const apart = cart.friendLines.length > 0 && over ? ` Your own dishes are ${over}.` : "";
+  const because = [large, apart ? null : over].filter((reason) => reason !== null).join(" and ");
+  const total = `The total is ${formatRupees(totalPaise)}${because && `, which is ${because}`}.`;
+  return `Nothing is ordered yet. ${total}${apart} Ask for a second yes, then place the order with the new confirmation id.`;
 }
 
 async function issueQuote(
@@ -201,7 +213,7 @@ async function issueQuote(
     cartVersion: cart.version,
     profileVersion: profile.version,
     restaurantId: restaurant.id,
-    lines: cart.lines.map(toQuotedLine),
+    lines: allLines(cart).map(toQuotedLine),
     totalPaise,
     prepMinutes,
     travelMinutes,
@@ -216,7 +228,7 @@ async function issueQuote(
     expires_at: expiresAt.toISOString(),
     expires_in_seconds: QUOTE_LIFETIME_MS / 1000,
     restaurant: toRestaurant(restaurant, profile),
-    items: cart.lines.map(toCartItem),
+    items: allLines(cart).map(toCartItem),
     total: paiseToRupees(totalPaise),
     eta_minutes: etaMinutes([prepMinutes], travelMinutes),
     deliver_to: { city: profile.city, address: profile.addressLine },
@@ -227,7 +239,7 @@ async function issueQuote(
 }
 
 function toQuotedLine(line: CartLine): QuotedLine {
-  const { dish, quantity } = line;
+  const { dish, quantity, friend } = line;
   return {
     dishId: dish.id,
     name: dish.name,
@@ -236,5 +248,8 @@ function toQuotedLine(line: CartLine): QuotedLine {
     unitPricePaise: dish.pricePaise,
     quantity,
     lineTotalPaise: lineTotalPaise(line),
+    ...(friend && {
+      friend: { memberId: friend.memberId, name: friend.name, spiceLevel: dish.spiceLevel },
+    }),
   };
 }

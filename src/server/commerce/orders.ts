@@ -4,7 +4,7 @@ import { CommerceError } from "@/contract/errors";
 import type { Order, ToolArgs } from "@/contract/tools";
 import { paiseToRupees } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
-import { orders, restaurants } from "../db/schema";
+import { orders, type QuotedLine, restaurants } from "../db/schema";
 import type { CommerceContext } from "./context";
 import { orderProgress } from "./schedule";
 
@@ -15,6 +15,18 @@ const LISTED_ORDERS = 50;
 /** Hex, so an id survives being read out or retyped. */
 export const newOrderId = () => `ord_${randomBytes(12).toString("hex")}`;
 
+export function toOrderItem(line: QuotedLine) {
+  return {
+    dish_id: line.dishId,
+    name: line.name,
+    quantity: line.quantity,
+    unit_price: paiseToRupees(line.unitPricePaise),
+    line_total: paiseToRupees(line.lineTotalPaise),
+    veg_type: line.vegType,
+    allergens: line.allergens,
+  };
+}
+
 export function toOrder(row: OrderRow, restaurantName: string, now: Date): Order {
   return {
     order_id: row.id,
@@ -22,13 +34,8 @@ export function toOrder(row: OrderRow, restaurantName: string, now: Date): Order
     restaurant_id: row.restaurantId,
     restaurant_name: restaurantName,
     items: row.lines.map((line) => ({
-      dish_id: line.dishId,
-      name: line.name,
-      quantity: line.quantity,
-      unit_price: paiseToRupees(line.unitPricePaise),
-      line_total: paiseToRupees(line.lineTotalPaise),
-      veg_type: line.vegType,
-      allergens: line.allergens,
+      ...toOrderItem(line),
+      ...(line.friend && { for: line.friend.name }),
     })),
     total: paiseToRupees(row.totalPaise),
     deliver_to: { city: row.deliveryCity, address: row.deliveryAddress },

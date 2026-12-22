@@ -8,6 +8,8 @@ import { cancelOrder, trackOrder } from "./orders";
 import { searchRestaurants } from "./search";
 
 export type { CommerceContext } from "./context";
+export { closeGroup, openGroup, removeFriend, viewGroup } from "./group";
+export { joinGroup, pickDish, viewJoinedGroup } from "./join";
 export { listOrders } from "./orders";
 
 /**

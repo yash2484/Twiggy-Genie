@@ -17,13 +17,15 @@ export interface Limits {
   allergens: readonly Allergen[];
 }
 
+type JudgedDish = Pick<
+  DishRow,
+  "id" | "name" | "vegType" | "jainFriendly" | "allergens" | "inferredAllergens"
+>;
+
 interface EligibilityInput {
   limits: Limits;
   restaurant: Pick<RestaurantRow, "id" | "name" | "city" | "isOpen" | "openHours">;
-  dishes: readonly Pick<
-    DishRow,
-    "id" | "name" | "vegType" | "jainFriendly" | "allergens" | "inferredAllergens"
-  >[];
+  dishes: readonly JudgedDish[];
 }
 
 /**
@@ -59,37 +61,42 @@ export function checkEligibility({ limits, restaurant, dishes }: EligibilityInpu
     });
   }
 
-  for (const dish of dishes) {
-    if (!dietAllows(limits.diet, dish)) {
-      violations.push({
-        code: "DIET_CONFLICT",
-        message: `${dish.name} ${dietProblem(dish)}, so it does not match the ${limits.diet} diet.`,
+  return [...violations, ...dishes.flatMap((dish) => foodViolations(limits, dish))];
+}
+
+/** Whether one person can eat one dish, whoever pays for it and wherever it goes. */
+export function foodViolations(
+  { diet, allergens }: Pick<Limits, "diet" | "allergens">,
+  dish: JudgedDish,
+): Violation[] {
+  const violations: Violation[] = [];
+  if (!dietAllows(diet, dish)) {
+    violations.push({
+      code: "DIET_CONFLICT",
+      message: `${dish.name} ${dietProblem(dish)}, so it does not match the ${diet} diet.`,
+      dish_id: dish.id,
+      details: {
         dish_id: dish.id,
-        details: {
-          dish_id: dish.id,
-          dish_name: dish.name,
-          diet: limits.diet,
-          veg_type: dish.vegType,
-          jain_friendly: dish.jainFriendly,
-        },
-      });
-    }
-    const listed = dish.allergens.filter((allergen) => limits.allergens.includes(allergen));
-    const inferred = dish.inferredAllergens.filter((allergen) =>
-      limits.allergens.includes(allergen),
-    );
-    if (listed.length + inferred.length > 0) {
-      violations.push({
-        code: "ALLERGEN_CONFLICT",
-        message: allergenProblem(dish.name, listed, inferred),
+        dish_name: dish.name,
+        diet,
+        veg_type: dish.vegType,
+        jain_friendly: dish.jainFriendly,
+      },
+    });
+  }
+  const listed = dish.allergens.filter((allergen) => allergens.includes(allergen));
+  const inferred = dish.inferredAllergens.filter((allergen) => allergens.includes(allergen));
+  if (listed.length + inferred.length > 0) {
+    violations.push({
+      code: "ALLERGEN_CONFLICT",
+      message: allergenProblem(dish.name, listed, inferred),
+      dish_id: dish.id,
+      details: {
         dish_id: dish.id,
-        details: {
-          dish_id: dish.id,
-          dish_name: dish.name,
-          allergens: [...listed, ...inferred],
-        },
-      });
-    }
+        dish_name: dish.name,
+        allergens: [...listed, ...inferred],
+      },
+    });
   }
   return violations;
 }
