@@ -105,6 +105,8 @@ describe("allergens", () => {
     ["मूंगफली", "peanut"],
     ["अंडे", "egg"],
     ["काजू", "tree_nut"],
+    ["मेवे", "tree_nut"],
+    ["चीज", "dairy"],
     ["गेहूँ", "gluten"],
     ["सोयाबीन", "soy"],
     ["केकड़ा", "shellfish"],
