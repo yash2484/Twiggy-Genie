@@ -1,0 +1,39 @@
+import type { Order, Quote } from "@/contract/tools";
+import { ApiError, api } from "./api";
+
+export type Placement =
+  | { kind: "placed"; order: Order }
+  | { kind: "second_yes"; quote: Quote }
+  /** Refused before anything was ordered. */
+  | { kind: "refused"; message: string; code: string }
+  /** Two attempts got no answer. The order may exist, so the user must check before retrying. */
+  | { kind: "unknown" };
+
+type PlaceApi = Pick<typeof api, "place" | "order">;
+
+/**
+ * A confirmation id works once, so asking again with the same id is always safe: it either places
+ * the order the first call never reached, or reports the one it already made.
+ */
+export async function placeOrder(
+  confirmationId: string,
+  client: PlaceApi = api,
+): Promise<Placement> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await client.place(confirmationId);
+      if (result.order) return { kind: "placed", order: result.order };
+      if (result.next_confirmation) return { kind: "second_yes", quote: result.next_confirmation };
+      return { kind: "unknown" };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.outcomeUnknown) continue;
+      const orderId = error.details.order_id;
+      if (error.code === "CONFIRMATION_USED" && typeof orderId === "string") {
+        return { kind: "placed", order: await client.order(orderId) };
+      }
+      return { kind: "refused", message: error.message, code: error.code };
+    }
+  }
+  return { kind: "unknown" };
+}

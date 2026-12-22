@@ -115,6 +115,12 @@
   textarea {
     caret-color: var(--color-leaf-700);
   }
+  /* Transitions are state feedback only, so reduced motion simply turns them off. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --default-transition-duration: 0ms;
+    }
+  }
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--color-line-strong) transparent;
@@ -136,18 +142,8 @@
   --bite: 5px;
   --pitch: 15px;
   mask:
-    radial-gradient(circle at 50% 0, transparent var(--bite), black calc(var(--bite) + 0.5px))
-      top / var(--pitch) 51% repeat-x,
+    radial-gradient(circle at 50% 0, transparent var(--bite), black calc(var(--bite) + 0.5px)) top /
+    var(--pitch) 51% repeat-x,
     radial-gradient(circle at 50% 100%, transparent var(--bite), black calc(var(--bite) + 0.5px))
-      bottom / var(--pitch) 51% repeat-x;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
-  }
+    bottom / var(--pitch) 51% repeat-x;
 }

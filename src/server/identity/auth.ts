@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { anonymous } from "better-auth/plugins";
 import { getDb } from "../db/client";
 import * as schema from "../db/schema";
 import { env } from "../env";
+import { adoptGuest } from "./guests";
 
 function createAuth() {
   const { APP_URL, BETTER_AUTH_SECRET } = env();
@@ -13,8 +15,15 @@ function createAuth() {
     secret: BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(), { provider: "pg", schema, usePlural: true }),
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
-    // Must stay last: it copies Set-Cookie headers into Next's cookie store.
-    plugins: [nextCookies()],
+    plugins: [
+      anonymous({
+        generateName: () => "Guest",
+        onLinkAccount: ({ anonymousUser, newUser }) =>
+          adoptGuest(getDb(), { guestId: anonymousUser.user.id, userId: newUser.user.id }),
+      }),
+      // Must stay last: it copies Set-Cookie headers into Next's cookie store.
+      nextCookies(),
+    ],
   });
 }
 

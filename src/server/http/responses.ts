@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommerceError, type ErrorCode } from "@/contract/errors";
+import { CrossOriginError, UnauthenticatedError } from "./session";
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   INVALID_INPUT: 400,
@@ -19,11 +20,17 @@ export function errorResponse(error: unknown): Response {
     // 409: the request was understood, but the current state or the user's profile refuses it.
     return Response.json({ error: error.toJSON() }, { status: STATUS[error.code] ?? 409 });
   }
+  if (error instanceof UnauthenticatedError) return plainError(401, "UNAUTHENTICATED", error);
+  if (error instanceof CrossOriginError) return plainError(403, "CROSS_ORIGIN", error);
   console.error("Unhandled API error", error);
   return Response.json(
     { error: { code: "INTERNAL", message: "Something went wrong on our side.", details: {} } },
     { status: 500 },
   );
+}
+
+function plainError(status: number, code: string, error: Error): Response {
+  return Response.json({ error: { code, message: error.message, details: {} } }, { status });
 }
 
 export async function readJson(request: Request): Promise<unknown> {
