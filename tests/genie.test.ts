@@ -74,13 +74,22 @@ function scripted(steps: Step[]) {
 // --- A person chatting --------------------------------------------------------
 
 type BeforeCall = (tool: ToolName) => Promise<void>;
+/** The server breaks before it does what it was asked, or after it, when it can no longer say so. */
+type Breaks = (tool: ToolName) => "before" | "after" | undefined;
 
-function toolboxOf(customer: Customer, beforeCall?: BeforeCall): Toolbox {
+function toolboxOf(
+  customer: Customer,
+  { beforeCall, breaks }: { beforeCall?: BeforeCall; breaks?: Breaks },
+): Toolbox {
   return {
     async call(name, input, options) {
       await beforeCall?.(name);
+      const broken = breaks?.(name);
+      const internal = { code: "INTERNAL", message: "It broke.", details: {} } as const;
+      if (broken === "before") return { ok: false, refusal: internal };
       try {
-        return { ok: true, output: await customer.call(name, input, options) };
+        const output = await customer.call(name, input, options);
+        return broken ? { ok: false, refusal: internal } : { ok: true, output };
       } catch (error) {
         if (error instanceof CommerceError) return { ok: false, refusal: error.toJSON() };
         throw error;
@@ -103,6 +112,7 @@ function chatWith(customer: Customer) {
         replyTo?: string | null;
         limits?: { user: number; total: number };
         beforeCall?: BeforeCall;
+        breaks?: Breaks;
       } = {},
     ) {
       const scripts = (Array.isArray(script[0]) ? script : [script]) as Step[][];
@@ -117,7 +127,7 @@ function chatWith(customer: Customer) {
         turn,
         {
           db,
-          toolbox: toolboxOf(customer, options.beforeCall),
+          toolbox: toolboxOf(customer, options),
           models: models.map((model, index) => ({ id: `model-${index}`, model })),
           limits: options.limits ?? { user: 1000, total: 1_000_000 },
           now: () => new Date(),
@@ -244,6 +254,32 @@ describe("a yes", () => {
     expect(reply.says).toContain(`3 × ${dish.name}`);
     await chat.send("yes");
     expect(await ordersOf(customer)).toHaveLength(1);
+  });
+});
+
+describe("a yes whose answer gets lost", () => {
+  const askedToPlace = async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
+    return { customer, chat };
+  };
+
+  it("finds the order it placed", async () => {
+    const { customer, chat } = await askedToPlace();
+    const breaks: Breaks = (tool) => (tool === "place_order" ? "after" : undefined);
+    expect((await chat.send("yes", [], { breaks })).says).toContain("Ordered.");
+    expect(await ordersOf(customer)).toHaveLength(1);
+  });
+
+  it("never says that nothing happened when it cannot tell", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { chat } = await askedToPlace();
+    const breaks: Breaks = (tool) => (tool === "place_order" ? "before" : undefined);
+    const reply = await chat.send("yes", [], { breaks });
+    expect(reply.says).toContain("cannot tell whether that went through");
+    log.mockRestore();
   });
 });
 
@@ -479,6 +515,10 @@ describe("what the model gets", () => {
     ["why don't you cancel it", true],
     ["you won't cancel it, right?", false],
     ["don't you cancel it", false],
+    ["don't you dare cancel it", false],
+    ["did you cancel it?", false],
+    ["did you not cancel it? please cancel it now", true],
+    ["cancel kyun nahi kar rahe", true],
     ["order cancel nahi karna", false],
   ])("reads %j as asking to cancel: %s", (text, asks) => expect(asksToCancel(text)).toBe(asks));
 
@@ -589,6 +629,77 @@ describe("when the database refuses what Genie saves", () => {
     const retry = await chat.send("try again", [allergy, { say: "Saved now." }]);
     expect(retry.says).not.toContain("could not save");
     expect((await findProfile(db, customer.userId))?.allergens).toContain("peanut");
+  });
+});
+
+describe("an allergy the model could not save", () => {
+  const nine = Array.from({ length: 9 }, (_, n) => `fruit ${n}`);
+  const tooMany = Array.from({ length: 21 }, (_, n) => `fruit ${n}`);
+
+  it("takes nine at once", async () => {
+    const customer = await newCustomer(db);
+    await chatWith(customer).send("allergic to all of these", [
+      { call: ["add_allergy", { allergens: nine }] },
+      { say: "Noted." },
+    ]);
+    expect((await findProfile(db, customer.userId))?.unverifiableAllergens).toHaveLength(9);
+  });
+
+  it.each([{ allergens: tooMany }, { allergens: "peanuts" }, { allergens: ["p".repeat(41)] }, {}])(
+    "says so when the call itself is wrong, and does not offer to order (%#)",
+    async (input) => {
+      const customer = await newCustomer(db);
+      const dish = await dishFor(customer, { max_price: 400 });
+      const reply = await chatWith(customer).send("allergic. Add this", [
+        { call: ["add_allergy", input] },
+        add(dish.dish_id),
+        { call: ["offer_order", {}] },
+      ]);
+      expect(reply.steps[0]).toMatchObject({ tool: "add_allergy", status: "refused" });
+      expect(reply.says).toContain("I could not save that allergy");
+      expect(reply.says).not.toContain("Shall I place the order?");
+    },
+  );
+
+  it("drops the warning once another try saves it", async () => {
+    const customer = await newCustomer(db);
+    const reply = await chatWith(customer).send("allergic to peanuts", [
+      { call: ["add_allergy", { allergens: "peanuts" }] },
+      { call: ["add_allergy", { allergens: ["peanuts"] }] },
+      { say: "Noted." },
+    ]);
+    expect(reply.says).not.toContain("could not save");
+  });
+
+  it("drops the warning when the second try uses another word for it", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const customer = await newCustomer(db);
+    const name = `refuse_${randomUUID()}`;
+    const refuse = `add constraint "${name}" check (user_id <> '${customer.userId}') not valid`;
+    await db.execute(sql.raw(`alter table profiles ${refuse}`));
+    const allow = () =>
+      db.execute(sql.raw(`alter table profiles drop constraint if exists "${name}"`));
+    try {
+      const reply = await chatWith(customer).send(
+        "allergic to prawns",
+        [
+          { call: ["add_allergy", { allergens: ["prawns"] }] },
+          { call: ["search_restaurants", {}] },
+          { call: ["add_allergy", { allergens: ["shellfish"] }] },
+          { say: "Noted." },
+        ],
+        {
+          beforeCall: async (tool) => {
+            if (tool === "search_restaurants") await allow();
+          },
+        },
+      );
+      expect(reply.steps.map((step) => step.status)).toEqual(["refused", "done", "done"]);
+      expect(reply.says).not.toContain("could not save");
+    } finally {
+      await allow();
+      log.mockRestore();
+    }
   });
 });
 
