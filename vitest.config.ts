@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -7,6 +7,8 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    // Black-box tests run over HTTP with their own config: npm run test:conformance.
+    exclude: [...configDefaults.exclude, "tests/conformance/**"],
     globalSetup: ["tests/global-setup.ts"],
     // Integration tests share one Postgres database, so files run one at a time.
     fileParallelism: false,
