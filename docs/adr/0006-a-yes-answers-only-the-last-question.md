@@ -11,6 +11,7 @@ Each conversation has one `open_question`, or none. It says what a plain "yes" w
 - **The reply must name the message it answers.** The browser sends `reply_to`, the last Genie message on screen. A yes typed before the question arrived answers nothing.
 - **Code reads the yes.** `readReply` returns yes only when the whole message is a yes, in English, Hinglish or Hindi. "Yes, make it two" is a change, so it goes to the model and gets a new quote.
 - **Code acts on it.** No model runs between the yes and `place_order`.
+- **A permission belongs to the ticket it was asked about.** The question stores the cart's version. The service compares it while it holds the cart's lock, and ignores `replace_cart` and `allow_over_budget` if the ticket has changed. A new budget changes the version too.
 
 The model gets a narrower set of tools than an outside MCP client. Its cart tool has no `replace_cart` or `allow_over_budget` field, and `cancel_order` appears only when the user's own message mentions cancelling. It has no `preview_order` or `place_order`, and confirmation ids are left out of everything it reads.
 

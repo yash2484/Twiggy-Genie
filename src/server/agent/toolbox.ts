@@ -1,6 +1,12 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { ERROR_CODES, type ErrorCode, type ErrorDetails } from "@/contract/errors";
-import { type ToolInput, type ToolName, type ToolOutput, toolContract } from "@/contract/tools";
+import {
+  SEEN_CART_VERSION,
+  type ToolInput,
+  type ToolName,
+  type ToolOutput,
+  toolContract,
+} from "@/contract/tools";
 
 export interface ToolRefusal {
   code: ErrorCode | "INTERNAL";
@@ -11,9 +17,18 @@ export interface ToolRefusal {
 export type ToolResult<T extends ToolName> =
   { ok: true; output: ToolOutput<T> } | { ok: false; refusal: ToolRefusal };
 
+export interface CallOptions {
+  /** Ties the permissions in a cart edit to the cart the user was asked about. */
+  cartVersion?: number;
+}
+
 /** The only way Genie touches commerce: the same eight tools every outside assistant gets. */
 export interface Toolbox {
-  call<T extends ToolName>(tool: T, input: ToolInput<T>): Promise<ToolResult<T>>;
+  call<T extends ToolName>(
+    tool: T,
+    input: ToolInput<T>,
+    options?: CallOptions,
+  ): Promise<ToolResult<T>>;
   close(): Promise<void>;
 }
 
@@ -25,8 +40,12 @@ export async function connectToolbox(mcpUrl: string, bearerToken: string): Promi
     }),
   );
   return {
-    async call(tool, input) {
-      const result = await client.callTool({ name: tool, arguments: { ...input } });
+    async call(tool, input, { cartVersion } = {}) {
+      const result = await client.callTool({
+        name: tool,
+        arguments: { ...input },
+        ...(cartVersion !== undefined && { _meta: { [SEEN_CART_VERSION]: cartVersion } }),
+      });
       if (result.isError) return { ok: false, refusal: readRefusal(result.content) };
       // The schema is ours, but the wire is not: parse, do not cast.
       const output = toolContract[tool].output.parse(result.structuredContent);

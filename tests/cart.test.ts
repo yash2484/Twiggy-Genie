@@ -91,7 +91,7 @@ describe("add_to_cart edits", () => {
       ),
     );
     expect(quantities(await user.call("view_cart", {}))).toEqual({ D0001: 10, D0003: 10 });
-    expect((await cartRow(user))?.version).toBe(21);
+    expect((await cartRow(user))?.version).toBe(20);
   });
 
   it("keeps carts of different users apart", async () => {
@@ -299,6 +299,27 @@ describe("budget", () => {
     await user.call("add_to_cart", { dish_id: "D0001", allow_over_budget: true });
     const error = await user.refused("add_to_cart", { dish_id: "D0001", max_total: 200 });
     expect(error.details).toMatchObject({ limit: 200, over_by: 486 });
+  });
+
+  it("asks again after the budget itself is changed", async () => {
+    const customer = await newCustomer(db, { budget: 500 });
+    await customer.call("add_to_cart", {
+      dish_id: "D0001",
+      quantity: 2,
+      allow_over_budget: true,
+    });
+    const save = (budget: number) =>
+      saveProfile(
+        db,
+        customer.userId,
+        profileInputSchema.parse({ diet: "nonveg", city: "Bengaluru", budget }),
+      );
+    await save(500);
+    await customer.call("add_to_cart", { dish_id: "D0001" });
+    await save(400);
+    const refused = await customer.refused("add_to_cart", { dish_id: "D0001" });
+    expect(refused.code).toBe("BUDGET_EXCEEDED");
+    expect((await customer.refused("preview_order", {})).code).toBe("BUDGET_EXCEEDED");
   });
 
   it("always allows reducing and removing, even over the limit", async () => {

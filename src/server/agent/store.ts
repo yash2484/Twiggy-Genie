@@ -127,8 +127,11 @@ export async function latestConversation(
 /** Any number does. It only has to be the same for everyone who takes this lock. */
 const MODEL_TURN_LOCK = 4_242_001;
 
+const thisMessage = (turn: OpenTurn) =>
+  and(eq(messages.conversationId, turn.conversationId), eq(messages.id, turn.messageId));
+
 /**
- * Caps the model bill. Counts only messages a model answered, so neither a plain yes nor a message
+ * Caps the model bill. Counts only messages sent to a model, so neither a plain yes nor a message
  * that was already refused uses up anyone's share. Returns false when the day's limit is reached.
  */
 export async function reserveModelTurn(
@@ -149,12 +152,12 @@ export async function reserveModelTurn(
       .innerJoin(conversations, eq(messages.conversationId, conversations.id))
       .where(and(messages.askedModel, gt(messages.createdAt, new Date(now.getTime() - DAY_MS))));
     if (!used || used.mine >= limits.user || used.total >= limits.total) return false;
-    await tx
-      .update(messages)
-      .set({ askedModel: true })
-      .where(
-        and(eq(messages.conversationId, turn.conversationId), eq(messages.id, turn.messageId)),
-      );
+    await tx.update(messages).set({ askedModel: true }).where(thisMessage(turn));
     return true;
   });
+}
+
+/** Gives the place back when the model never ran. */
+export async function releaseModelTurn(db: Db, turn: OpenTurn): Promise<void> {
+  await db.update(messages).set({ askedModel: false }).where(thisMessage(turn));
 }

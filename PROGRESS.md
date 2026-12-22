@@ -4,15 +4,39 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate             | What is missing                                                                                              |
-| --------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| 0. Baseline and seed              | **FAIL**         | Lint failed on a clean checkout. Fixed, waiting for the re-check and CI                                      |
-| 1. Commerce rules, eval token     | **FAIL**         | Three bugs, below. Fixed, waiting for the re-check                                                           |
-| 2. Checkout and MCP               | **FAIL**         | A guest's quote could cross accounts. Fixed, waiting for the re-check. The live HTTPS run needs a deployment |
-| 3. Genie                          | **INCONCLUSIVE** | Never run with a real model                                                                                  |
-| 4. Evals, deployment, walkthrough | Not started      | Model provider, Neon, Vercel                                                                                 |
+| Phase                             | Gate              | What is missing                                                                          |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**, locally | Passed at `5a36821`. CI is still to be read                                              |
+| 1. Commerce rules, eval token     | **FAIL**          | 1.1 and 1.5 failed at `5a36821`. Fixed, waiting for the third check                      |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `5a36821`. The live HTTPS run needs a deployment                               |
+| 3. Genie                          | **FAIL**          | 3.1 failed at `5a36821`. Fixed, waiting for the third check. Never run with a real model |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                             |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 22 Dec 2026: second independent check, of `5a36821`
+
+A new Opus 5.6 that had written none of the code. Verdict: **not ready**. It could not break the two High findings of the first check again.
+
+PASS: 0.1 to 0.3, 1.2 to 1.4, 2.1 to 2.8, 3.2. FAIL: 1.1, 1.5, 3.1. Not checked: a real model, CI, live HTTPS, evals, voice, weather, load.
+
+| Found                                                                                          | Severity | Now                                                                                                        |
+| ---------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| When the session query failed under a page, Next.js printed the session token to the log       | Medium   | Pages throw the driver's error, which holds no values                                                      |
+| Hazelnut, yogurt, tofu, semolina and others were only a warning, though labels cover them      | Medium   | About 100 food names are enforced, in English and Hindi                                                    |
+| `constructor` and `__proto__` as an allergy, diet or city gave a 500                           | Low      | Unknown words like any other                                                                               |
+| "yes and", "yes and then" and "yes :(" placed the order                                        | Low      | Not a yes. Neither is "yes…"                                                                               |
+| "Yes, empty the ticket" could empty a ticket that changed in the same instant, 15 times in 150 | Low      | Checked under the cart's lock                                                                              |
+| Account requests had no size limit, and a name could be 1 MB                                   | Low      | 64 KB and 60 characters                                                                                    |
+| Messages the provider turned away used up the daily limit                                      | Low      | Given back when the provider refused the call. One that broke later still counts, because it may be billed |
+| The limit of ten access tokens could be raced to 25                                            | Low      | Counted under a lock                                                                                       |
+| A yes to going over the budget outlived a change of the budget                                 | Low      | A new budget withdraws it                                                                                  |
+| "I don't want you to cancel my order" gave the model the cancel tool                           | Low      | It does not                                                                                                |
+| About 25 fresh test tokens can use up Genie's daily total                                      | Low      | **Accepted for now.** Needs a rate limit per address at deployment                                         |
+
+**The first fix for the log did not work, and the unit test did not show it.** A production build holds two copies of Drizzle, so `instanceof` missed the error. Breaking the database under a running build and reading its log did show it. The error is now recognised by its fields.
+
+**Checked by the author:** the new tests fail on the old code. On the new code: 370 of 370 tests, 328 of 328 conformance checks against the production build, lint, types and build. With four tables broken in turn, the log held no token, user id or query value.
 
 ## 22 Dec 2026: independent check of `6acfd95`
 
@@ -25,7 +49,7 @@ PASS: 0.1, 0.3, 1.3, 1.4, 2.1, 2.2, 2.4 to 2.8, 3.2. FAIL: 0.2, 1.1, 1.2, 1.5, 2
 | Signing in moved a guest's unused quote to the account. With equal version numbers it ordered a chicken and a peanut dish for a vegetarian with a peanut allergy | High     | Unused quotes stay with the guest, and an order needs the quote and the cart to hold the same dishes |
 | Two chats adding an allergy at once lost one, 40 times out of 40                                                                                                 | High     | Added under a row lock                                                                               |
 | `npm run lint` failed on three documents                                                                                                                         | Medium   | Formatted                                                                                            |
-| Refused messages counted toward everyone's daily limit, so one person could switch Genie off                                                                     | Medium   | Only messages a model answered count                                                                 |
+| Refused messages counted toward everyone's daily limit, so one person could switch Genie off                                                                     | Medium   | Only messages sent to a model count                                                                  |
 | Auth errors could print a session token to the log                                                                                                               | Low      | The log keeps the first line of the message only                                                     |
 | A budget of ₹0.001 or a NUL byte gave a 500                                                                                                                      | Low      | Refused with 400                                                                                     |
 | "yes 👎" and "ok ❌" counted as a yes                                                                                                                            | Low      | Not a yes                                                                                            |
@@ -36,11 +60,11 @@ PASS: 0.1, 0.3, 1.3, 1.4, 2.1, 2.2, 2.4 to 2.8, 3.2. FAIL: 0.2, 1.1, 1.2, 1.5, 2
 | Notes past the twentieth were kept but not shown                                                                                                                 | Low      | The oldest is forgotten                                                                              |
 | Two yeses sent at once on a large order leave a question that no longer works                                                                                    | Low      | **Accepted.** Nothing is ordered, and asking again works                                             |
 
-While fixing the second one: the profile page could be opened before an allergy was added in chat, and saving it then wiped the allergy. The save is refused now, and the page refreshes.
+While fixing the second one: the profile page could be opened before an allergy was added in chat, and saving it then wiped the allergy. The save is refused now, and the page asks for a reload.
 
 ## 22 Dec 2026: the product runs end to end
 
-Branch `feat/phase-1-commerce-mcp`, local only.
+Branch `feat/phase-1-commerce-mcp`, [PR 1](https://github.com/yash2484/Twiggy-Genie/pull/1).
 
 **Built:** commerce service, checkout, eight MCP tools, REST API, accounts and guests, the website, Genie with streaming and a tool trace, taste notes, live tracking, eval runner, demo logins, README and ARCHITECTURE.md.
 
@@ -66,7 +90,7 @@ Branch `feat/phase-1-commerce-mcp`, local only.
 - Is a profile `budget` a hard cap? We refuse the edit and let the user lift it (ADR 3). The organisers have not confirmed that.
 - Do the hidden tests add D0001 for a user outside Bengaluru? We refuse with `OUT_OF_DELIVERY_AREA`.
 
-**Next:** independent verification, dish photos, push and CI, a real model and the evals, deployment, then bonuses.
+**Next:** the third check and CI, group orders (built, on its own branch), dish photos, a real model and the evals, deployment.
 
 ## Dec 22, 2026: kickoff readiness
 

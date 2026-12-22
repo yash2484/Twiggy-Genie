@@ -3,7 +3,7 @@ import {
   McpServer,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
-import { TOOL_NAMES, type ToolName, toolContract } from "@/contract/tools";
+import { SEEN_CART_VERSION, TOOL_NAMES, type ToolName, toolContract } from "@/contract/tools";
 import { type CommerceContext, callTool } from "../commerce";
 import { toErrorBody } from "../errors";
 import { summaries } from "./summaries";
@@ -28,10 +28,18 @@ export function createMcpServer(ctx: CommerceContext): McpServer {
     server.registerTool(
       name,
       { title, description, inputSchema: advertised(input), outputSchema: output, annotations },
-      (args) => runTool(name, ctx, args),
+      (args, { mcpReq }) =>
+        runTool(name, { ...ctx, cartVersion: seenCartVersion(mcpReq._meta) }, args),
     );
   }
   return server;
+}
+
+/** Anything but a number becomes a version no cart has, so a broken client gets no permission. */
+function seenCartVersion(meta: Record<string, unknown> | undefined): number | undefined {
+  const version = meta?.[SEEN_CART_VERSION];
+  if (version === undefined) return undefined;
+  return typeof version === "number" ? version : -1;
 }
 
 async function runTool<T extends ToolName>(

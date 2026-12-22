@@ -76,6 +76,36 @@ describe("allergens", () => {
     expect(enforced("I'm allergic to soy")).toEqual({ enforced: ["soy"], unverifiable: [] });
   });
 
+  it.each([
+    ["hazelnuts", "tree_nut"],
+    ["Pecan", "tree_nut"],
+    ["cashewnut", "tree_nut"],
+    ["pine nuts", "tree_nut"],
+    ["kaju", "tree_nut"],
+    ["yogurt", "dairy"],
+    ["ice cream", "dairy"],
+    ["whey", "dairy"],
+    ["dahi", "dairy"],
+    ["tofu", "soy"],
+    ["semolina", "gluten"],
+    ["sooji", "gluten"],
+    ["mayonnaise", "egg"],
+    ["moongphali", "peanut"],
+    ["mussels", "shellfish"],
+    ["anchovies", "fish"],
+  ])("knows that %s means %s", (word, allergen) => {
+    expect(parseAllergens([word])).toEqual({ enforced: [allergen], unverifiable: [] });
+  });
+
+  it.each(["constructor", "__proto__", "toString"])("treats %s as a word, not as code", (word) => {
+    expect(parseAllergens([word])).toEqual({
+      enforced: [],
+      unverifiable: [word.toLowerCase()],
+    });
+    expect(parseDiet(word)).toBeNull();
+    expect(parseCity(word)).toBeNull();
+  });
+
   it("keeps the whole phrase as a warning when part of it cannot be checked", () => {
     expect(parseAllergens(["coconut milk"])).toEqual({
       enforced: ["dairy"],

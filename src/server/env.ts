@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 /** An empty line in an env file means "not set". */
-const optional = <T extends z.ZodType>(schema: T) =>
-  z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+const unlessEmpty = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === "" ? undefined : value), schema);
+const optional = <T extends z.ZodType>(schema: T) => unlessEmpty(schema.optional());
 
 const schema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -15,8 +16,8 @@ const schema = z.object({
   GENIE_FALLBACK_API_KEY: optional(z.string()),
   GENIE_FALLBACK_MODEL: optional(z.string()),
   /** Messages a day. They cap what a public demo can spend on the model. */
-  GENIE_DAILY_USER_LIMIT: z.coerce.number().int().positive().default(80),
-  GENIE_DAILY_TOTAL_LIMIT: z.coerce.number().int().positive().default(2000),
+  GENIE_DAILY_USER_LIMIT: unlessEmpty(z.coerce.number().int().positive().default(80)),
+  GENIE_DAILY_TOTAL_LIMIT: unlessEmpty(z.coerce.number().int().positive().default(2000)),
 });
 
 export type Env = z.infer<typeof schema>;

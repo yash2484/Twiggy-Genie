@@ -9,19 +9,19 @@ export interface DietFacts {
   jainFriendly: boolean;
 }
 
-const DIET_ALIASES: Record<string, Diet> = {
-  vegetarian: "veg",
-  eggitarian: "eggetarian",
-  egg: "eggetarian",
-  "non-veg": "nonveg",
-  non_veg: "nonveg",
-  "non veg": "nonveg",
-  "non-vegetarian": "nonveg",
-};
+const DIET_ALIASES = new Map<string, Diet>([
+  ["vegetarian", "veg"],
+  ["eggitarian", "eggetarian"],
+  ["egg", "eggetarian"],
+  ["non-veg", "nonveg"],
+  ["non_veg", "nonveg"],
+  ["non veg", "nonveg"],
+  ["non-vegetarian", "nonveg"],
+]);
 
 export function parseDiet(input: string): Diet | null {
   const key = input.trim().toLowerCase();
-  return DIETS.find((diet) => diet === key) ?? DIET_ALIASES[key] ?? null;
+  return DIETS.find((diet) => diet === key) ?? DIET_ALIASES.get(key) ?? null;
 }
 
 export function dietAllows(diet: Diet, dish: DietFacts): boolean {

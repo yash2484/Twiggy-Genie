@@ -2,11 +2,17 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { DrizzleQueryError, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/route";
-import { TOOL_NAMES, type ToolInput, type ToolName, type ToolOutput } from "@/contract/tools";
+import {
+  SEEN_CART_VERSION,
+  TOOL_NAMES,
+  type ToolInput,
+  type ToolName,
+  type ToolOutput,
+} from "@/contract/tools";
 import { commerce } from "@/server/commerce";
 import { accessTokens } from "@/server/db/schema";
 import { issueToken } from "@/server/identity/tokens";
-import { seedCatalogue } from "./support/commerce";
+import { newRestaurant, seedCatalogue } from "./support/commerce";
 import { createTestDb } from "./support/db";
 import { bearer, ORIGIN, setTestEnvironment } from "./support/http";
 import { newUser } from "./support/users";
@@ -150,6 +156,22 @@ describe("tool arguments", () => {
       expect(JSON.stringify(result)).toContain("INVALID_INPUT");
       expect(JSON.stringify(result).length).toBeLessThan(1000);
     }
+  });
+
+  it("lets a client tie its permissions to the cart it saw", async () => {
+    const { client, call } = await connect((await newUser(db)).token);
+    const [elsewhere] = (await newRestaurant(db)).dishIds;
+    await call("add_to_cart", { dish_id: "D0001" });
+    const replace = (version: number) =>
+      client.callTool({
+        name: "add_to_cart",
+        arguments: { dish_id: elsewhere, replace_cart: true },
+        _meta: { [SEEN_CART_VERSION]: version },
+      });
+    expect((await replace(99)).isError).toBe(true);
+    expect((await call("view_cart", {})).data.items).toMatchObject([{ dish_id: "D0001" }]);
+    expect((await replace(1)).isError).toBeFalsy();
+    expect((await call("view_cart", {})).data.items).toMatchObject([{ dish_id: elsewhere }]);
   });
 
   it("cannot select another user or change the profile", async () => {
