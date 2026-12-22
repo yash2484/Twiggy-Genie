@@ -190,12 +190,13 @@ function describeChange(
   const [was, is] = [quantityOf(before, dish.id), quantityOf(after, dish.id)];
   const replaced = before.lines.find((line) => line.dish.id === args.replace_dish_id);
 
-  if (replaced && replaced.dish.id !== dish.id) {
-    return `Swapped ${replaced.quantity} x ${replaced.dish.name} for ${is} x ${dish.name}.`;
-  }
-  if (before.restaurant && before.restaurant.id !== restaurant.id) {
+  const swappedOnlyDish = replaced !== undefined && before.lines.length === 1;
+  if (before.restaurant && before.restaurant.id !== restaurant.id && !swappedOnlyDish) {
     const limit = before.capPaise === null ? "" : " and its spending limit";
     return `Cleared the ${before.restaurant.name} cart${limit}, then added ${is} x ${dish.name}.`;
+  }
+  if (replaced && replaced.dish.id !== dish.id) {
+    return `Swapped ${replaced.quantity} x ${replaced.dish.name} for ${is} x ${dish.name}.`;
   }
   if (is === 0) {
     return `Removed ${dish.name}${after.lines.length === 0 ? ", so the cart is now empty" : ""}.`;

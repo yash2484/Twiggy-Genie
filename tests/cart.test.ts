@@ -183,6 +183,18 @@ describe("one restaurant per cart", () => {
     expect(replaced.budget).toMatchObject({ limit: 5000, source: "profile" });
   });
 
+  it("says that the other dishes went too when a swap also replaces the cart", async () => {
+    const user = await newCustomer(db);
+    const other = await newRestaurant(db);
+    await user.call("add_to_cart", { dish_id: "D0001" });
+    await user.call("add_to_cart", { dish_id: "D0003" });
+    const swap = { dish_id: other.dishIds[0], replace_dish_id: "D0001" };
+    expect((await user.refused("add_to_cart", swap)).code).toBe("DIFFERENT_RESTAURANT");
+    const cart = await user.call("add_to_cart", { ...swap, replace_cart: true });
+    expect(quantities(cart)).toEqual({ [other.dishIds[0]]: 1 });
+    expect(cart.change).toBe("Cleared the Chaat Hub 1 cart, then added 1 x Test Plate 0.");
+  });
+
   it("ignores replace_cart when the dish is from the same restaurant", async () => {
     const user = await newCustomer(db);
     await user.call("add_to_cart", { dish_id: "D0001" });

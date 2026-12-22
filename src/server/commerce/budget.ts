@@ -24,7 +24,7 @@ export function budgetViolation(totalPaise: number, limit: SpendingLimit): Viola
   if (limit.limitPaise === null || over === 0) return null;
   return {
     code: "BUDGET_EXCEEDED",
-    message: `The total would be ${formatRupees(totalPaise)}, which is ${formatRupees(over)} over the ${formatRupees(limit.limitPaise)} limit.`,
+    message: `A total of ${formatRupees(totalPaise)} is ${formatRupees(over)} over the ${formatRupees(limit.limitPaise)} limit. Choose less, or agree to go over it.`,
     dish_id: null,
     details: {
       total: paiseToRupees(totalPaise),

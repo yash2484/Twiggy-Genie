@@ -63,7 +63,7 @@ export function checkEligibility({ limits, restaurant, dishes }: EligibilityInpu
     if (!dietAllows(limits.diet, dish)) {
       violations.push({
         code: "DIET_CONFLICT",
-        message: `${dish.name} ${dietProblem(dish)}, so it does not fit a ${limits.diet} diet.`,
+        message: `${dish.name} ${dietProblem(dish)}, so it does not match the ${limits.diet} diet.`,
         dish_id: dish.id,
         details: {
           dish_id: dish.id,
