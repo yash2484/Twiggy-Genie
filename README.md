@@ -83,7 +83,8 @@ claude mcp add --transport http twiggy http://localhost:3000/mcp \
 | Taste notes the user can see and delete                        | Done                |
 | Live order tracking with server-sent events                    | Done                |
 | Hinglish and Hindi replies, and starters that follow the time of day | Done, replies not yet judged with a real model |
-| Voice, weather, group orders                                   | Not started         |
+| Voice: speak a message, and hear the answer                    | Done, in browsers with speech recognition |
+| Weather, group orders                                          | Not started         |
 
 ## Evals
 

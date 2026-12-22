@@ -5,6 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTicket } from "@/client/ticket-provider";
+import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -29,6 +30,14 @@ const transport = new DefaultChatTransport<GenieMessage>({
 
 function textOf(message: GenieMessage | undefined): string {
   return message?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
+}
+
+/** A pause between parts, and "2 Masala Dosa" where the page shows "2 × Masala Dosa". */
+function readable(message: GenieMessage): string {
+  return message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .replaceAll(" × ", " ");
 }
 
 export interface GenieProps {
@@ -58,6 +67,9 @@ function Conversation({
 }: GenieProps & { onNew: () => void }) {
   const { applyCart, applyQuote, applyOrder } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
+  /** Someone who spoke gets the answer read out. Someone who typed does not. */
+  const answerAloud = useRef(false);
+  const { reading, read, hush } = useReadAloud();
   const { messages, sendMessage, status, stop, error, clearError } = useChat<GenieMessage>({
     id: conversation.id,
     messages: conversation.messages,
@@ -65,6 +77,9 @@ function Conversation({
     throttle: 40,
     onData: (part) => {
       if (part.type === "data-ticket") applyUpdate(part.data);
+    },
+    onFinish: ({ message, isAbort, isError }) => {
+      if (answerAloud.current && !isAbort && !isError) read(readable(message));
     },
   });
   const busy = status === "submitted" || status === "streaming";
@@ -76,8 +91,10 @@ function Conversation({
     else applyOrder(update.order);
   }
 
-  function send(text: string) {
+  function send(text: string, spoken = false) {
     clearError();
+    hush();
+    answerAloud.current = spoken;
     void sendMessage({ text });
     input.current?.focus();
   }
@@ -111,7 +128,7 @@ function Conversation({
                   key={message.id}
                   message={message}
                   live={last && busy}
-                  onChoose={last && !busy ? send : null}
+                  onChoose={last && !busy ? (choice) => send(choice) : null}
                 />
               );
             })}
@@ -126,7 +143,14 @@ function Conversation({
           !empty && "sticky bottom-[var(--dock-height,0px)] z-10 bg-ground pb-4 sm:pb-6",
         )}
       >
-        <Composer busy={busy} onSend={send} onStop={stop} inputRef={input} />
+        <Composer
+          busy={busy}
+          onSend={send}
+          onStop={stop}
+          reading={reading}
+          onHush={hush}
+          inputRef={input}
+        />
       </div>
       {empty && (
         <ul className="mt-5 divide-y divide-line border-line border-y">
