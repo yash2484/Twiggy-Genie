@@ -4,7 +4,7 @@ import { CommerceError } from "@/contract/errors";
 import { parseAllergens } from "@/domain/allergens";
 import { CITIES, CITY_CENTRES, parseCity } from "@/domain/cities";
 import { DIETS, parseDiet } from "@/domain/diet";
-import { rupeesToPaise } from "@/domain/money";
+import { paiseToRupees, rupeesToPaise } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
 import { profiles } from "../db/schema";
 
@@ -94,3 +94,21 @@ export async function saveProfile(
   if (!row) throw new Error("Profile upsert returned no row");
   return row;
 }
+
+/** What the profile API returns: the names and units that `profileInputSchema` accepts. */
+export function toProfileView(profile: Profile) {
+  const centre = CITY_CENTRES[profile.city];
+  const atCentre = profile.lat === centre.lat && profile.lng === centre.lng;
+  return {
+    diet: profile.diet,
+    allergens: profile.allergens,
+    unverifiable_allergens: profile.unverifiableAllergens,
+    city: profile.city,
+    address: profile.addressLine,
+    /** Null means ETAs start from the city centre. */
+    location: atCentre ? null : { lat: profile.lat, lng: profile.lng },
+    budget: profile.budgetPaise === null ? null : paiseToRupees(profile.budgetPaise),
+  };
+}
+
+export type ProfileView = ReturnType<typeof toProfileView>;
