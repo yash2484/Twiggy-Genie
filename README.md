@@ -14,11 +14,11 @@ The quickest way in is a guest from the welcome page: one tap, food rules alread
 
 There are also shared test logins, all with the password `twiggy-demo-2026`:
 
-| Email                        | Food rules                                        |
-| ---------------------------- | ------------------------------------------------- |
-| `veg@twiggy.example`         | Vegetarian, no peanuts, Bengaluru, up to ₹500     |
-| `jain@twiggy.example`        | Jain, Mumbai, no limit                            |
-| `everything@twiggy.example`  | Eats everything but shellfish, Chennai, up to ₹2,500 |
+| Email                       | Food rules                                           |
+| --------------------------- | ---------------------------------------------------- |
+| `veg@twiggy.example`        | Vegetarian, no peanuts, Bengaluru, up to ₹500        |
+| `jain@twiggy.example`       | Jain, Mumbai, no limit                               |
+| `everything@twiggy.example` | Eats everything but shellfish, Chennai, up to ₹2,500 |
 
 Things worth saying to Genie:
 
@@ -61,31 +61,31 @@ claude mcp add --transport http twiggy http://localhost:3000/mcp \
 
 | Tool                 | What it does                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------ |
-| `search_restaurants` | Finds dishes that fit the user, and counts what it left out and why                   |
-| `get_menu`           | One restaurant's menu, with a reason beside every dish the user cannot have           |
-| `add_to_cart`        | Adds, changes or removes a dish. Refuses anything that breaks a food rule             |
-| `view_cart`          | The cart, its total and what is left of the budget                                    |
-| `preview_order`      | Checks everything and returns a quote with a confirmation id, good for ten minutes    |
-| `place_order`        | Needs that id. Above ₹2,000 or over budget it returns a second id and orders nothing  |
+| `search_restaurants` | Finds dishes that fit the user, and counts what it left out and why                  |
+| `get_menu`           | One restaurant's menu, with a reason beside every dish the user cannot have          |
+| `add_to_cart`        | Adds, changes or removes a dish. Refuses anything that breaks a food rule            |
+| `view_cart`          | The cart, its total and what is left of the budget                                   |
+| `preview_order`      | Checks everything and returns a quote with a confirmation id, good for ten minutes   |
+| `place_order`        | Needs that id. Above ₹2,000 or over budget it returns a second id and orders nothing |
 | `track_order`        | Status and timeline                                                                  |
 | `cancel_order`       | Works until the kitchen starts cooking                                               |
 
 ## What works
 
-| Asked for                                                     | Status              |
-| ------------------------------------------------------------- | ------------------- |
-| Accounts, food rules, carts and orders kept apart per user     | Done                |
-| Search, menu, cart, quote, order, track, cancel                | Done                |
-| MCP server with exactly eight tools and bearer tokens          | Done                |
-| Genie over that same MCP server, with streaming and a tool trace | Done, not yet run with a real model |
-| Guardrails in code                                             | Done                |
-| Evals over all 40 sample requests                              | Runner done, no results yet |
-| Taste notes the user can see and delete                        | Done                |
-| Live order tracking with server-sent events                    | Done                |
+| Asked for                                                            | Status                                         |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| Accounts, food rules, carts and orders kept apart per user           | Done                                           |
+| Search, menu, cart, quote, order, track, cancel                      | Done                                           |
+| MCP server with exactly eight tools and bearer tokens                | Done                                           |
+| Genie over that same MCP server, with streaming and a tool trace     | Done, not yet run with a real model            |
+| Guardrails in code                                                   | Done                                           |
+| Evals over all 40 sample requests                                    | Runner done, no results yet                    |
+| Taste notes the user can see and delete                              | Done                                           |
+| Live order tracking with server-sent events                          | Done                                           |
 | Hinglish and Hindi replies, and starters that follow the time of day | Done, replies not yet judged with a real model |
-| Voice: speak a message, and hear the answer                    | Done, in browsers with speech recognition |
-| Suggestions that follow the weather in the city                | Done                |
-| Group orders                                                   | Not started         |
+| Voice: speak a message, and hear the answer                          | Done, in browsers with speech recognition      |
+| Suggestions that follow the weather in the city                      | Done                                           |
+| Group orders                                                         | Not started                                    |
 
 ## Evals
 
@@ -122,11 +122,11 @@ Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Only the p
 
 Claude Code built this with Yash directing it. Yash chose the stack and the order of work and approved the scope.
 
-| Work                                                       | Done by                                    |
-| ---------------------------------------------------------- | ------------------------------------------ |
-| Planning, contract, database, identity, Genie, design, all merges | Claude Opus 5.6                      |
-| Commerce service, checkout, MCP server, REST API            | A second Claude Opus 5.6, in its own worktree |
-| Conformance suite, without access to the server code        | Claude Sonnet 5.6                          |
+| Work                                                              | Done by                                       |
+| ----------------------------------------------------------------- | --------------------------------------------- |
+| Planning, contract, database, identity, Genie, design, all merges | Claude Opus 5.6                               |
+| Commerce service, checkout, MCP server, REST API                  | A second Claude Opus 5.6, in its own worktree |
+| Conformance suite, without access to the server code              | Claude Sonnet 5.6                             |
 
 Changes made after review or a failing check:
 
