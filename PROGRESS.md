@@ -4,15 +4,30 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate                    | What is missing                                                                                   |
-| --------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**                | CI passed at `8cb5bdf`                                                                            |
-| 1. Commerce rules, eval token     | **PASS**, but see right | Passed at `8cb5bdf`. A hang outside the criteria was found and fixed. Waiting for the sixth check |
-| 2. Checkout and MCP               | **PASS**, locally       | Passed at `8cb5bdf`. The live HTTPS run needs a deployment                                        |
-| 3. Genie                          | **INCONCLUSIVE**        | 3.1 and 3.2 passed with a stand-in model. Never run with a real one                               |
-| 4. Evals, deployment, walkthrough | Not started             | Model provider, Neon, Vercel                                                                      |
+| Phase                             | Gate              | What is missing                                                                                                  |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d444b5d`                                                                                           |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d444b5d`                                                                                              |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d444b5d`. The live HTTPS run needs a deployment                                                       |
+| 3. Genie                          | **INCONCLUSIVE**  | The sixth check found an allergy that could be lost. Fixed, waiting for the seventh. Never run with a real model |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                                                     |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 22 Dec 2026: sixth independent check, of `d444b5d`
+
+A new Opus 5.6. Verdict: **not ready**, because of the first finding. Lost connections, time limits, orders whose answer got lost, criterion 1.5, regressions and all suites passed.
+
+| Found                                                                                                                                                                         | Severity | Now                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When the model saved two allergies at once and one call was refused, saving the other dropped the warning. Genie then offered and placed an order with the forgotten allergen | High     | Genie keeps every allergy the model tried to save and compares them with the profile at the end of the reply. Any that is missing, unreadable or cut off means a warning and no offer to order |
+| The warning could also be wrong, when the connection dropped just after a save                                                                                                | Low      | It goes by the profile, so it is right in both directions                                                                                                                                      |
+| If an order was placed, its answer lost and the order could not be loaded either, Genie said nothing and the ticket showed an error                                           | Low      | Genie says that the order went through. The ticket says to check Orders                                                                                                                        |
+| If the answer to the first of two yeses got lost, Genie told the user about "the second id"                                                                                   | Low      | It asks again                                                                                                                                                                                  |
+| "What you did is wrong cancel it" did not offer the cancel tool, and "was it cancelled?" did                                                                                  | Low      | The other way round                                                                                                                                                                            |
+| If a reply could not be stored after an order, "Ordered" was followed by "Something broke, please try that again"                                                             | Low      | Storing is tried twice. After that the order stands, and Genie withdraws only a question it had asked                                                                                          |
+
+**Checked by the author:** 24 of the new tests fail on the old code. On the new code: 484 of 484 tests, 328 of 328 conformance checks against the production build, lint, types and build. Against a production build with a stand-in model, one refused allergy next to a saved one gives the warning. With 79 database faults and 1,736 requests, nothing private reached the log, the model or a reply, and no placed order was followed by "try that again".
 
 ## 22 Dec 2026: fifth independent check, of `8cb5bdf`
 

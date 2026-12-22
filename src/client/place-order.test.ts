@@ -32,6 +32,13 @@ describe("placeOrder", () => {
     expect(place).toHaveBeenCalledTimes(2);
   });
 
+  it("does not call it a failure when the placed order cannot be loaded", async () => {
+    const used = new ApiError(409, "CONFIRMATION_USED", "used", { order_id: placed.order_id });
+    const place = vi.fn().mockRejectedValueOnce(lost).mockRejectedValueOnce(used);
+    const load = vi.fn().mockRejectedValue(lost);
+    expect(await placeOrder("cnf_1", { place, order: load })).toEqual({ kind: "unknown" });
+  });
+
   it("never retries a refusal", async () => {
     const stale = new ApiError(409, "CONFIRMATION_STALE", "The cart changed.");
     const place = vi.fn().mockRejectedValue(stale);

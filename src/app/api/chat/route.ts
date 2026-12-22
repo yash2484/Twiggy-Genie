@@ -48,8 +48,10 @@ export function POST(request: Request) {
             (chunk) => writer.write(chunk),
           );
         } finally {
-          await toolbox.close();
-          await revokeToken(db, { userId, tokenId: pass.id });
+          // The reply is complete, so nothing here may turn it into an error. The token lapses anyway.
+          const report = (error: unknown) => logUnexpected("tidying up after Genie", error);
+          await toolbox.close().catch(report);
+          await revokeToken(db, { userId, tokenId: pass.id }).catch(report);
         }
       },
       onError: (error) => {
