@@ -30,6 +30,7 @@ const ALLERGEN_ALIASES: Record<string, readonly Allergen[]> = {
   soya: ["soy"],
   soybean: ["soy"],
   groundnut: ["peanut"],
+  peanut_butter: ["peanut"],
   nut: ["peanut", "tree_nut"],
   treenut: ["tree_nut"],
   cashew: ["tree_nut"],
@@ -51,11 +52,36 @@ export interface ParsedAllergens {
   unverifiable: string[];
 }
 
-function resolve(word: string): readonly Allergen[] | null {
-  const key = word
-    .trim()
+/** Words around an allergen that do not name another food. */
+const FILLER = new Set(
+  "a all allergic allergies allergy and any anything food foods flour i im in items like my no of or products the to with".split(
+    " ",
+  ),
+);
+
+/**
+ * Reads "dairy products" or "peanut butter and eggs" by taking the longest name at each place.
+ * `complete` is false when a word is left over, such as "coconut" in "coconut milk".
+ */
+function read(phrase: string): { found: Allergen[]; complete: boolean } {
+  const words = phrase
     .toLowerCase()
-    .replace(/[\s-]+/g, "_");
+    .replace(/['’]/g, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const found: Allergen[] = [];
+  let complete = true;
+  for (let at = 0; at < words.length; ) {
+    const pair = at + 1 < words.length ? resolve(`${words[at]}_${words[at + 1]}`) : null;
+    const known = pair ?? resolve(words[at] ?? "");
+    if (known) found.push(...known);
+    else if (!FILLER.has(words[at] ?? "")) complete = false;
+    at += pair ? 2 : 1;
+  }
+  return { found, complete };
+}
+
+function resolve(key: string): readonly Allergen[] | null {
   for (const candidate of [key, key.replace(/s$/, ""), key.replace(/_/g, "").replace(/s$/, "")]) {
     const label = ALLERGENS.find((allergen) => allergen === candidate);
     if (label) return [label];
@@ -70,9 +96,9 @@ export function parseAllergens(words: readonly string[]): ParsedAllergens {
   const unverifiable = new Set<string>();
   for (const word of words) {
     if (!word.trim()) continue;
-    const resolved = resolve(word);
-    if (resolved) for (const allergen of resolved) enforced.add(allergen);
-    else unverifiable.add(word.trim().toLowerCase());
+    const { found, complete } = read(word);
+    for (const allergen of found) enforced.add(allergen);
+    if (found.length === 0 || !complete) unverifiable.add(word.trim().toLowerCase());
   }
   return { enforced: [...enforced].sort(), unverifiable: [...unverifiable].sort() };
 }

@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     diet: row.diet,
     allergens: row.allergens,
     unverifiableAllergens: row.unverifiableAllergens,
+    version: row.version,
     budget: row.budgetPaise === null ? null : paiseToRupees(row.budgetPaise),
   };
   return (

@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
 import type { ErrorCode } from "./errors";
+import { plainText } from "./text";
 import type { Cart, Dish, Order, Quote, ToolName } from "./tools";
 
 /** One line of the readable tool trace. */
@@ -44,7 +45,7 @@ export type GenieMessage = UIMessage<{ metrics?: TurnMetrics }, GenieData>;
 /** The body of `POST /api/chat`. */
 export const chatRequestSchema = z.object({
   conversation_id: z.uuid(),
-  message: z.object({ id: z.string().min(1).max(64), text: z.string().trim().min(1).max(1000) }),
+  message: z.object({ id: plainText(64).min(1), text: plainText(1000).trim().min(1) }),
   /** The last Genie message on the user's screen. A "yes" counts only for a question asked there. */
   reply_to: z.string().max(64).nullable(),
 });

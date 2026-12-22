@@ -25,9 +25,30 @@ export function errorResponse(error: unknown): Response {
   return Response.json({ error: body }, { status: STATUS[body.code] ?? 409 });
 }
 
+/** The largest honest request is a 1,000 character message or a profile, so this is generous. */
+const MAX_BODY_BYTES = 64 * 1024;
+
+/** Stops reading at the limit, because a length header can be missing or untrue. */
+export async function readBody(request: Request): Promise<string> {
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  const reader = request.body?.getReader();
+  for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+    bytes += part.value.byteLength;
+    if (bytes > MAX_BODY_BYTES) {
+      await reader?.cancel();
+      throw new HttpError(413, "BODY_TOO_LARGE", "The request body is too large.");
+    }
+    text += decoder.decode(part.value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export async function readJson(request: Request): Promise<unknown> {
+  const body = await readBody(request);
   try {
-    return await request.json();
+    return JSON.parse(body);
   } catch {
     throw new CommerceError("INVALID_INPUT", "The request body must be valid JSON.");
   }

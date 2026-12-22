@@ -66,6 +66,23 @@ describe("allergens", () => {
     expect(parseAllergens(["seafood"]).enforced).toEqual(["fish", "shellfish"]);
   });
 
+  it("finds the allergen inside a longer phrase", () => {
+    const enforced = (word: string) => parseAllergens([word]);
+    expect(enforced("Peanut butter")).toEqual({ enforced: ["peanut"], unverifiable: [] });
+    expect(enforced("dairy products")).toEqual({ enforced: ["dairy"], unverifiable: [] });
+    expect(enforced("wheat flour")).toEqual({ enforced: ["gluten"], unverifiable: [] });
+    expect(enforced("all tree nuts")).toEqual({ enforced: ["tree_nut"], unverifiable: [] });
+    expect(enforced("eggs & prawns")).toEqual({ enforced: ["egg", "shellfish"], unverifiable: [] });
+    expect(enforced("I'm allergic to soy")).toEqual({ enforced: ["soy"], unverifiable: [] });
+  });
+
+  it("keeps the whole phrase as a warning when part of it cannot be checked", () => {
+    expect(parseAllergens(["coconut milk"])).toEqual({
+      enforced: ["dairy"],
+      unverifiable: ["coconut milk"],
+    });
+  });
+
   it("reports allergens the catalogue cannot check instead of dropping them", () => {
     expect(parseAllergens(["sesame", "peanut", " "])).toEqual({
       enforced: ["peanut"],

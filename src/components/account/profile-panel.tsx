@@ -24,7 +24,7 @@ export function ProfilePanel() {
         Every search and order is held to these, whichever way you order. Saving a change cancels
         any quote you have open.
       </p>
-      <ProfileForm initial={profile} submitLabel="Save changes" />
+      <ProfileForm key={profile.version} initial={profile} submitLabel="Save changes" />
       <TasteNotes />
       <div className="mt-12 max-w-xl border-line border-t pt-6">
         <Button variant="secondary" onClick={signOut}>
