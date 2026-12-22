@@ -30,32 +30,58 @@ export function toErrorBody(error: unknown, where: string): ErrorBody {
 }
 
 /**
- * Drizzle's own error repeats the query parameters. The driver's error under it does not. Better
- * Auth wraps Drizzle's in one of its own, so this looks through every layer. It goes by the fields
- * because a build can hold two copies of Drizzle, and `instanceof` knows only one of them.
+ * The same failure with nothing in it that a user gave us or that identifies them. A failed query
+ * holds its parameters, which include emails, password hashes and session tokens.
+ *
+ * Better Auth wraps Drizzle's error in one of its own, so this looks through every layer. It goes by
+ * the fields because a build can hold two copies of Drizzle, and `instanceof` knows only one.
  */
-function driverError(error: unknown): unknown {
-  for (let layer = error; layer instanceof Error; layer = layer.cause) {
-    if ("query" in layer && "params" in layer) {
-      return layer.cause ?? new Error("A database query failed.");
-    }
+function withoutValues(error: Error): Error {
+  let cause: unknown = error;
+  let params: unknown[] = [];
+  for (let layer: unknown = error; layer instanceof Error; layer = layer.cause) {
+    if (!("query" in layer && "params" in layer)) continue;
+    cause = layer.cause;
+    params = Array.isArray(layer.params) ? layer.params.flat(Number.POSITIVE_INFINITY) : [];
+    break;
   }
-  return error;
+  if (!(cause instanceof Error)) return new Error("A database query failed.");
+  const { message, stack = "" } = cause;
+  const code = "code" in cause ? String(cause.code) : "";
+  const safe = new Error(message);
+  safe.stack = stack;
+  if (repeatsAValue(message, code, params)) {
+    safe.message = `Database error ${code}. Its message repeats a value, so it is left out.`;
+    const messageAt = stack.indexOf(message);
+    const frames = messageAt === -1 ? "" : stack.slice(messageAt + message.length);
+    safe.stack = `Error: ${safe.message}${frames}`;
+  }
+  return safe;
 }
 
-export function logUnexpected(where: string, error: unknown): void {
-  const cause = driverError(error);
-  console.error(
-    `Unexpected error in ${where}`,
-    cause instanceof Error ? cause.stack : typeof cause,
+/**
+ * Postgres names tables and constraints in its messages, which help, but it can also quote a value:
+ * `invalid input syntax for type uuid: "…"`. Class 22 is for values it could not take.
+ */
+function repeatsAValue(message: string, code: string, params: unknown[]): boolean {
+  return (
+    code.startsWith("22") ||
+    params.some((value) => typeof value === "string" && value.length > 3 && message.includes(value))
   );
 }
 
-/** For reads made by a page: Next.js logs whatever a page throws, so it must not hold a secret. */
+export function logUnexpected(where: string, error: unknown): void {
+  console.error(
+    `Unexpected error in ${where}`,
+    error instanceof Error ? withoutValues(error).stack : typeof error,
+  );
+}
+
+/** For reads made by a page: Next.js logs everything about whatever a page throws. */
 export async function withoutQueryValues<T>(read: Promise<T>): Promise<T> {
   try {
     return await read;
   } catch (error) {
-    throw driverError(error);
+    throw error instanceof Error ? withoutValues(error) : new Error("A read failed.");
   }
 }

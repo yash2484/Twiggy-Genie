@@ -43,6 +43,7 @@ type Lines = {
   limit: string;
   lost: string;
   broke: string;
+  allergyNotSaved: string;
   yes: { place: string; goAhead: string };
   no: string;
 };
@@ -59,7 +60,7 @@ export const LINES: Record<Language, Lines> = {
       `Ordered. ${money(order.total)} from ${order.restaurant_name}, about ${order.eta_minutes} min. You can cancel until the kitchen starts cooking.`,
     notPlaced:
       "Okay, I have not ordered anything. Your ticket is still here if you want to change it.",
-    quoteChanged: "I did not order, because that quote no longer holds. Here is a fresh one.",
+    quoteChanged: "I did not order, because that quote no longer holds.",
     placeUnknown:
       "I lost the connection and cannot tell whether that went through. Check Orders before trying again.",
     leftOut: "Okay, I left it out. Your ticket has not changed.",
@@ -74,6 +75,8 @@ export const LINES: Record<Language, Lines> = {
       "You have used up today's messages with me. Explore and your ticket still work, and you can order from there.",
     lost: "I got lost on that one. Could you say it another way?",
     broke: "Something broke on my side. Your ticket is safe. Please try that again.",
+    allergyNotSaved:
+      "I could not save that allergy, so dishes with it are not ruled out yet. Please add it on your profile before you order.",
     yes: { place: "Yes, place it", goAhead: "Yes, go ahead" },
     no: "No thanks",
   },
@@ -88,7 +91,7 @@ export const LINES: Record<Language, Lines> = {
       `Order ho gaya. ${order.restaurant_name} se ${money(order.total)}, lagbhag ${order.eta_minutes} min. Kitchen shuru hone tak cancel kar sakte hain.`,
     notPlaced:
       "Theek hai, kuch order nahi kiya. Aapka ticket yahin hai, jo badalna ho bata dijiye.",
-    quoteChanged: "Maine order nahi kiya, kyunki woh quote ab valid nahi hai. Yeh naya quote hai.",
+    quoteChanged: "Maine order nahi kiya, kyunki woh quote ab valid nahi hai.",
     placeUnknown:
       "Connection toot gaya aur pata nahi order hua ya nahi. Dobara try karne se pehle Orders check kar lijiye.",
     leftOut: "Theek hai, nahi daala. Ticket waisa hi hai.",
@@ -103,6 +106,8 @@ export const LINES: Record<Language, Lines> = {
       "Aaj ke messages khatam ho gaye. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     lost: "Yeh samajh nahi aaya. Thoda alag tareeke se bataiye?",
     broke: "Meri taraf kuch toot gaya. Ticket safe hai. Ek baar phir try kijiye.",
+    allergyNotSaved:
+      "Yeh allergy save nahi ho payi, isliye woh dishes abhi hati nahi hain. Order karne se pehle ise apni profile mein add kar lijiye.",
     yes: { place: "Haan, order kar do", goAhead: "Haan, kar do" },
     no: "Nahi",
   },

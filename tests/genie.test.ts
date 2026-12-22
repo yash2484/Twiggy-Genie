@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
@@ -466,10 +467,18 @@ describe("what the model gets", () => {
     ["please don't cancel my order", false],
     ["I don't want you to cancel my order", false],
     ["I do not want to cancel", false],
+    ["no need to cancel", false],
+    ["I won't cancel", false],
+    ["you shouldn't cancel it", false],
+    ["you didn't cancel my order", true],
     ["don't want my order cancelled", false],
     ["Do not cancel it", false],
     ["never cancel that", false],
     ["cancel mat karo", false],
+    ["won't you cancel it?", true],
+    ["why don't you cancel it", true],
+    ["you won't cancel it, right?", false],
+    ["don't you cancel it", false],
     ["order cancel nahi karna", false],
   ])("reads %j as asking to cancel: %s", (text, asks) => expect(asksToCancel(text)).toBe(asks));
 
@@ -522,6 +531,64 @@ describe("notes about taste", () => {
     const kept = await db.select().from(memories).where(eq(memories.userId, customer.userId));
     expect(kept).toHaveLength(visible.length);
     expect(visible[0]?.note).toBe("likes dish 23");
+  });
+});
+
+describe("when the database refuses what Genie saves", () => {
+  const refusing = async <T>(table: string, customer: Customer, job: () => Promise<T>) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const [name, rule] = [`refuse_${randomUUID()}`, `user_id <> '${customer.userId}'`];
+    await db.execute(
+      sql.raw(`alter table ${table} add constraint "${name}" check (${rule}) not valid`),
+    );
+    try {
+      return { reply: await job(), logged: inspect(log.mock.calls) };
+    } finally {
+      await db.execute(sql.raw(`alter table ${table} drop constraint "${name}"`));
+      log.mockRestore();
+    }
+  };
+
+  it("tells the model it failed, but not the query, the values or the user", async () => {
+    const customer = await newCustomer(db);
+    const { reply, logged } = await refusing("memories", customer, () =>
+      chatWith(customer).send("I love smoky food", [
+        { call: ["remember", { note: "loves smoky food" }] },
+        { say: "Hm." },
+      ]),
+    );
+    const heard = JSON.stringify(reply.prompts[1]?.prompt.at(-1));
+    expect(heard).toContain("Do not say that it was done");
+    for (const seen of [heard, logged, JSON.stringify(reply.chunks)]) {
+      expect(seen).not.toMatch(/insert into|params/i);
+      expect(seen).not.toContain(customer.userId);
+    }
+    expect(logged).toContain("violates check constraint");
+    expect(logged).not.toContain("smoky");
+    expect(reply.steps).toMatchObject([{ tool: "remember", status: "refused", code: "INTERNAL" }]);
+  });
+
+  it("says an allergy was not saved, and does not offer to order", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const allergy: Step = { call: ["add_allergy", { allergens: ["peanuts"] }] };
+    const chat = chatWith(customer);
+    const { reply } = await refusing("profiles", customer, () =>
+      chat.send("I am allergic to peanuts. Add this", [
+        allergy,
+        add(dish.dish_id),
+        { say: "Done, peanuts are off the menu." },
+      ]),
+    );
+    expect(reply.steps[0]).toMatchObject({ tool: "add_allergy", status: "refused" });
+    expect(reply.says).toContain("I could not save that allergy");
+    expect(reply.says).not.toContain("Shall I place the order?");
+    expect(await chat.send("yes", [{ say: "Yes to what?" }])).toMatchObject({ steps: [] });
+    expect(await ordersOf(customer)).toHaveLength(0);
+
+    const retry = await chat.send("try again", [allergy, { say: "Saved now." }]);
+    expect(retry.says).not.toContain("could not save");
+    expect((await findProfile(db, customer.userId))?.allergens).toContain("peanut");
   });
 });
 
