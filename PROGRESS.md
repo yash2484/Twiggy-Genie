@@ -4,13 +4,13 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                               |
-| --------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `f783f09`                                                        |
-| 1. Commerce rules, eval token     | **FAIL**          | 1.5 failed at `f783f09`, the rest passed. Fixed, waiting for the fourth check |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `f783f09`. The live HTTPS run needs a deployment                    |
-| 3. Genie                          | **INCONCLUSIVE**  | 3.1 and 3.2 passed with a stand-in model. Never run with a real one           |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                  |
+| Phase                             | Gate              | What is missing                                                              |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `64c6b04`                                                       |
+| 1. Commerce rules, eval token     | **FAIL**          | 1.5 failed at `64c6b04`, the rest passed. Fixed, waiting for the fifth check |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `64c6b04`. The live HTTPS run needs a deployment                   |
+| 3. Genie                          | **INCONCLUSIVE**  | 3.1 and 3.2 passed with a stand-in model. Never run with a real one          |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                 |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
@@ -20,9 +20,24 @@ Branch `t3/group-orders-backend`, on top of PR 1. Not pushed. Decisions are in [
 
 **Built:** a link the host shares from the ticket, a page where friends pick under their own food rules, one quote and one order for everyone, and each person's own view of the delivery.
 
-**Checked by the author:** 478 of 478 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
+**Checked by the author:** 492 of 492 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
 
 **Not checked:** a full group, the page after a cancelled or delivered order, and Genie with a real model while a group is open. **Gate: INCONCLUSIVE** until someone who did not write it has checked it.
+
+## 22 Dec 2026: fourth independent check, of `64c6b04`
+
+A new Opus 5.6, with 43 database faults of its own. Verdict: **not ready**, again only because of 1.5. The account leak from the third check is fixed. Accounts, allergens, consent, quote wording, idle connections, regressions and all suites passed.
+
+| Found                                                                                                                                       | Severity | Now                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| When a note or an allergy could not be saved, the model was sent the SQL and the user id, nothing was logged, and the step stayed "running" | Medium   | The model hears only that it failed. The reason is logged without values, and the step shows as failed |
+| A failed allergy save was not reported by the app itself                                                                                    | Medium   | Genie says so in a fixed sentence, and does not offer to order in that reply                           |
+| Postgres can quote a value in the message itself, for example when a column has the wrong type                                              | Low      | Such messages are replaced by their error code                                                         |
+| Losing the connection in the middle of a transaction was an uncaught exception                                                              | Low      | Every connection has a listener. The loss is logged once                                               |
+| A sign-up that could not be saved did not log why                                                                                           | Low      | Logged, without the person's details                                                                   |
+| "yes…." counted as a yes, "Won't you cancel it?" did not offer the cancel tool, and मेवे and चीज were only warnings                           | Low      | Fixed                                                                                                  |
+
+**Checked by the author:** the 11 new tests that cover these fail on the old code. On the new code: 409 of 409 tests, 328 of 328 conformance checks against the production build, lint, types and build. A new script runs the build with a stand-in model that repeats whatever a tool tells it, breaks the database in 77 ways, including a wrong type for every text column that holds user data, and sends 1,735 requests. On `64c6b04` it finds user ids, a session token and a token hash in the log, SQL in five replies and four uncaught exceptions. On the new code it finds none of these.
 
 ## 22 Dec 2026: third independent check, of `f783f09`
 

@@ -24,7 +24,7 @@ const FOODS: Record<Allergen, string> = {
   dairy: `
     milk lactose casein whey cheese paneer butter ghee curd yogurt yoghurt cream icecream buttermilk
     mozzarella cheddar parmesan custard makhan dahi malai khoya khoa mawa lassi chaas raita doodh dudh
-    दूध दही पनीर घी मक्खन मलाई खोया मावा छाछ लस्सी रायता चीज़`,
+    दूध दही पनीर घी मक्खन मलाई खोया मावा छाछ लस्सी रायता चीज़ चीज`,
   gluten: `
     wheat maida atta suji sooji rava semolina barley rye seitan bread pasta noodle couscous coeliac
     celiac roti chapati naan paratha pav
@@ -36,7 +36,7 @@ const FOODS: Record<Allergen, string> = {
   tree_nut: `
     treenut cashew cashewnut almond walnut pistachio pista hazelnut filbert pecan macadamia pinenut
     brazilnut chestnut dryfruit kaju badam akhrot
-    काजू बादाम अखरोट पिस्ता मेवा`,
+    काजू बादाम अखरोट पिस्ता मेवा मेवे मेवों`,
   egg: "anda ande mayonnaise mayo albumen albumin अंडा अंडे अण्डा अण्डे",
   shellfish: `
     prawn shrimp crab lobster crayfish crawfish crustacean mollusc mollusk squid calamari octopus

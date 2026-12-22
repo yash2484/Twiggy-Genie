@@ -157,8 +157,8 @@ const POLITE_PHRASES = byLength(POLITE);
 const HARMLESS =
   /[:;]-?\)+|[\p{L}\p{M}\p{N}\s.,!'"’‘“”…\-–—₹।]|👍|👌|🙏|😊|🙂|😀|😃|😄|😁|😋|🤤|🎉|✅|✔|❤|\p{Emoji_Modifier}/gu;
 
-/** "yes…", "yes . . ." and "ok," trail off, as if more is coming. */
-const UNFINISHED = /(\.\s*\.|[…,\-–—])\s*$/u;
+/** "yes…", "yes…." , "yes . . ." and "ok," trail off, as if more is coming. */
+const UNFINISHED = /(\.\s*\.|[…,\-–—])[\s.!]*$/u;
 
 function tokenize(text: string): string[] {
   return (

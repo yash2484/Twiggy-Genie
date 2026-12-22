@@ -9,7 +9,7 @@ import {
   tool,
 } from "ai";
 import { z } from "zod";
-import type { SuggestedDish, TurnMetrics } from "@/contract/chat";
+import type { StepData, SuggestedDish, TurnMetrics } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
 import { plainText } from "@/contract/text";
 import {
@@ -73,8 +73,12 @@ const ASKS_TO_CANCEL =
 const ASKS_NOT_TO_CANCEL =
   /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
 
+/** "Won't you cancel it?" is a request, whatever its first word looks like. */
+const ASKS_NICELY =
+  /(?<!\p{L})((wo|would)n['’]?t you|why (do|wo)n['’]?t (you|we)|why not)(?!\p{L})/giu;
+
 export function asksToCancel(text: string): boolean {
-  return ASKS_TO_CANCEL.test(text.replace(ASKS_NOT_TO_CANCEL, " "));
+  return ASKS_TO_CANCEL.test(text.replace(ASKS_NICELY, " ").replace(ASKS_NOT_TO_CANCEL, " "));
 }
 
 /** The provider refused the call before running the model, so nothing was billed. */
@@ -88,6 +92,10 @@ const modelCartEdit = toolContract.add_to_cart.input.omit({
   replace_cart: true,
   allow_over_budget: true,
 });
+
+/** What the model hears when a tool breaks, as opposed to being refused. */
+const TOOL_BROKE =
+  "That failed on our side, and it may not have happened. Do not say that it was done.";
 
 const overBudgetDetails = z.object({ total: z.number(), limit: z.number(), over_by: z.number() });
 const differentRestaurantDetails = z.object({
@@ -140,6 +148,8 @@ class Turn {
   #cartChanged = false;
   #offerRequested = false;
   #clarification: { question: string; options: string[] } | null = null;
+  /** Allergies the user told Genie about that did not reach their profile. */
+  readonly #unsavedAllergies = new Set<string>();
   /** The last edit that only the user can allow. A later edit that works makes it moot. */
   #blocked: (Extract<Question, { edit: CartEdit }> & { ask: string }) | null = null;
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
@@ -221,7 +231,8 @@ class Turn {
     try {
       // The id works once, so asking again after a lost answer cannot order twice.
       result = await this.#use("place_order", input).catch(() => this.#use("place_order", input));
-    } catch {
+    } catch (error) {
+      logUnexpected("placing an order from chat", error);
       this.reply.say(this.#lines.placeUnknown);
       return null;
     }
@@ -358,6 +369,11 @@ class Turn {
 
   /** Decides what the reply ends on. At most one question, so a yes can mean only one thing. */
   async #wrapUp(answered: boolean): Promise<Question | null> {
+    // Nothing checks dishes against an allergy that was not saved, so this is no time to sell any.
+    if (this.#unsavedAllergies.size > 0) {
+      this.reply.say(this.#lines.allergyNotSaved);
+      return null;
+    }
     this.#showDishes();
     if (this.#clarification) {
       const { question, options } = this.#clarification;
@@ -428,7 +444,7 @@ class Turn {
 
   #tools() {
     const viaMcp = <T extends ToolName>(name: T, input: ToolInput<T>) =>
-      this.#inOrder(async () => {
+      this.#forModel(name, async () => {
         const result = await this.#use(name, input);
         return result.ok ? resultView(name, result.output) : refusalView(result.refusal);
       });
@@ -449,7 +465,7 @@ class Turn {
           "Add a dish to the ticket, change its quantity, remove it or swap it. The app refuses anything that breaks the user's diet, allergies, budget or delivery area. If it is refused for budget or for being from another restaurant, look for something that fits. If only this dish will do, say why in a few words and stop: the app asks the user itself.",
         inputSchema: modelCartEdit,
         execute: (input) =>
-          this.#inOrder(async () => {
+          this.#forModel("add_to_cart", async () => {
             const result = await this.#edit(input, await this.#cartVersion());
             return result.ok
               ? resultView("add_to_cart", result.output)
@@ -500,12 +516,12 @@ class Turn {
         description:
           "Save a lasting taste the user stated about themselves, e.g. 'likes very spicy food'. Never allergies or diet.",
         inputSchema: z.object({ note: plainText(120).trim().min(3) }),
-        execute: async ({ note }) => {
-          const done = this.reply.step({ tool: "remember", label: "Made a note" });
-          await saveNote(this.deps.db, this.turn.userId, note);
-          done({ status: "done", outcome: note });
-          return "Saved.";
-        },
+        execute: ({ note }) =>
+          this.#forModel("remember", async () => {
+            const save = () => saveNote(this.deps.db, this.turn.userId, note);
+            await this.#save({ tool: "remember", label: "Made a note" }, save, () => note);
+            return "Saved.";
+          }),
       }),
       add_allergy: tool({
         description:
@@ -513,17 +529,22 @@ class Turn {
         inputSchema: z.object({
           allergens: z.array(plainText(40).trim().min(1)).min(1).max(8),
         }),
-        execute: ({ allergens }) => this.#inOrder(() => this.#addAllergies(allergens)),
+        execute: ({ allergens }) =>
+          this.#forModel("add_allergy", () => this.#addAllergies(allergens)),
       }),
     };
   }
 
   /** Only ever adds. Taking an allergy off is a deliberate act on the profile page. */
   async #addAllergies(raw: string[]): Promise<string> {
-    const done = this.reply.step({ tool: "add_allergy", label: "Updated your allergies" });
-    const saved = await addAllergens(this.deps.db, this.turn.userId, raw);
-    const all = [...saved.allergens, ...saved.unverifiableAllergens];
-    done({ status: "done", outcome: `avoiding ${all.join(", ")}` });
+    for (const word of raw) this.#unsavedAllergies.add(word);
+    const saved = await this.#save(
+      { tool: "add_allergy", label: "Updated your allergies" },
+      () => addAllergens(this.deps.db, this.turn.userId, raw),
+      (profile) =>
+        `avoiding ${[...profile.allergens, ...profile.unverifiableAllergens].join(", ")}`,
+    );
+    for (const word of raw) this.#unsavedAllergies.delete(word);
     const cart = await this.deps.toolbox.call("view_cart", {});
     if (cart.ok) {
       this.#setCart(cart.output);
@@ -541,6 +562,38 @@ class Turn {
   }
 
   // --- Shared plumbing --------------------------------------------------------
+
+  /**
+   * Runs one of the model's tools. Left to itself, the SDK hands the model the text of whatever was
+   * thrown, and the text of a failed query is the query and its values.
+   */
+  #forModel(name: string, job: () => Promise<string>): Promise<string> {
+    return this.#inOrder(async () => {
+      try {
+        return await job();
+      } catch (error) {
+        if (!this.deps.signal?.aborted) logUnexpected(`Genie's ${name}`, error);
+        return TOOL_BROKE;
+      }
+    });
+  }
+
+  /** What Genie saves about the user without an MCP tool still gets its line in the trace. */
+  async #save<T>(
+    step: Pick<StepData, "tool" | "label">,
+    job: () => Promise<T>,
+    outcome: (saved: T) => string,
+  ): Promise<T> {
+    const done = this.reply.step(step);
+    try {
+      const saved = await job();
+      done({ status: "done", outcome: outcome(saved) });
+      return saved;
+    } catch (error) {
+      done({ status: "refused", outcome: "could not save it", code: "INTERNAL" });
+      throw error;
+    }
+  }
 
   #inOrder<T>(job: () => Promise<T>): Promise<T> {
     const next = this.#queue.then(job);

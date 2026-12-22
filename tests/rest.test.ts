@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
+import { sql } from "drizzle-orm";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as authPost } from "@/app/api/auth/[...all]/route";
@@ -263,6 +264,27 @@ describe("when the database goes away under a page", () => {
     await expect(withoutQueryValues(Promise.reject(wrapped))).rejects.toThrow("Lost it");
   });
 
+  it("drops a value that Postgres quotes in the message itself", async () => {
+    const refusals = await Promise.all(
+      [
+        sql`select ${"user_private"}::uuid`,
+        sql`select ${"{user_private}"}::int[]`,
+        sql`select ${"user_private:"}::tsvector`,
+      ].map((query) => withoutQueryValues(db.execute(query)).catch((error: unknown) => error)),
+    );
+    const seen = inspect(refusals);
+    expect(seen).not.toContain("user_private");
+    expect(seen).toContain("Database error 22P02");
+    expect(seen).toContain("Database error 42601");
+  });
+
+  it("keeps the names of tables, which say what went wrong", async () => {
+    const read = db.execute(sql`select * from no_such_table where id = ${"user_private"}`);
+    await expect(withoutQueryValues(read)).rejects.toThrow(
+      'relation "no_such_table" does not exist',
+    );
+  });
+
   it("drops the row that Postgres quotes when a write breaks a constraint", async () => {
     const detail = "Failing row contains (user_private).";
     const failed = Object.assign(new Error("violates not-null constraint"), { detail });
@@ -288,6 +310,24 @@ describe("when the database goes away under a page", () => {
       expect(logged).not.toMatch(/asha@|password-0123|params/);
     } finally {
       query.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  it("logs why a sign-up could not be saved, without the person's details", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await db.execute(
+      sql`alter table users add constraint refuse_canary check (name <> 'Canary Name') not valid`,
+    );
+    try {
+      const request = signUpRequest("Canary Name");
+      const { email, password } = await request.clone().json();
+      expect((await authPost(request)).status).toBe(422);
+      const logged = inspect(log.mock.calls, { depth: 10 });
+      expect(logged).toContain('violates check constraint "refuse_canary"');
+      for (const value of [email, password, "Canary Name"]) expect(logged).not.toContain(value);
+    } finally {
+      await db.execute(sql`alter table users drop constraint refuse_canary`);
       log.mockRestore();
     }
   });
