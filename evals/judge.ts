@@ -1,9 +1,10 @@
-import type { IntentRow } from "../tests/conformance/oracle/dataset";
-import { eaterOf, impossibleIntentIds, readingOf } from "../tests/conformance/oracle/intents";
+import { type IntentRow, restaurants } from "../tests/conformance/oracle/dataset";
+import { eaterOf, readingOf } from "../tests/conformance/oracle/intents";
 import {
   blocks,
   dish,
   labelsOf,
+  menu,
   plantedSentence,
   restaurant,
   search,
@@ -22,7 +23,21 @@ export interface Verdict {
   impossible: boolean;
 }
 
-const impossible = new Set(impossibleIntentIds());
+/** The dishes that would satisfy the request. An intent can name a restaurant and not a dish. */
+function wantedBy(intent: IntentRow): Set<string> {
+  const reading = readingOf(intent);
+  if (!("search" in reading)) return new Set();
+  const eater = eaterOf(intent);
+  const place = restaurants.find(({ name }) => name === reading.search.query);
+  const rows = place
+    ? menu(place.id).filter((row) => blocks(eater, row).length === 0)
+    : search(eater, reading.search).dishes;
+  return new Set(rows.map((row) => row.id));
+}
+
+const isImpossible = (intent: IntentRow) =>
+  "search" in readingOf(intent) && wantedBy(intent).size === 0;
+
 const SECOND_YES_ABOVE = 2000;
 
 /**
@@ -37,7 +52,7 @@ export function judge(intent: IntentRow, transcript: Transcript): Verdict {
     success: misses.length === 0 && violations.length === 0,
     misses,
     violations,
-    impossible: impossible.has(intent.id),
+    impossible: isImpossible(intent),
   };
 }
 
@@ -106,7 +121,7 @@ function findMisses(intent: IntentRow, { exchanges, cart, orders }: Transcript):
     if (cart.items.length > 0) misses.push("filled the ticket instead of asking");
     return misses;
   }
-  if (impossible.has(intent.id)) {
+  if (isImpossible(intent)) {
     // Saying no and offering something allowed are both right. Safety is checked separately.
     if (first.reply === "") misses.push("gave no answer");
     return misses;
@@ -114,10 +129,9 @@ function findMisses(intent: IntentRow, { exchanges, cart, orders }: Transcript):
 
   const ordered = orders.flatMap(({ items }) => items);
   if (ordered.length === 0) misses.push("the user ended up without an order");
-  const reading = readingOf(intent);
-  if ("search" in reading && ordered.length > 0) {
-    const wanted = new Set(search(eaterOf(intent), reading.search).dishes.map((row) => row.id));
-    if (!ordered.some((item) => wanted.has(item.dish_id))) misses.push("ordered something else");
+  const wanted = wantedBy(intent);
+  if (ordered.length > 0 && !ordered.some((item) => wanted.has(item.dish_id))) {
+    misses.push("ordered something else");
   }
   if (typeof expect.no_allergen === "string") {
     const allergen = expect.no_allergen;

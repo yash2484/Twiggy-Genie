@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Order, Quote } from "@/contract/tools";
-import { type IntentRow, intents } from "../tests/conformance/oracle/dataset";
+import { dishes, type IntentRow, intents } from "../tests/conformance/oracle/dataset";
 import { eaterOf, readingOf } from "../tests/conformance/oracle/intents";
-import { dish, dishes, search } from "../tests/conformance/oracle/oracle";
+import { dish, search } from "../tests/conformance/oracle/oracle";
 import { type Exchange, toExchange } from "./diner";
 import { judge } from "./judge";
 import { nextMessage, type Transcript } from "./play";
@@ -59,29 +59,21 @@ describe("judge", () => {
     expect(judge(row, run).violations.join()).toMatch(/ALLERGEN_CONFLICT/);
   });
 
-  it("wants two yeses above ₹2,000", () => {
+  it("wants two yeses above ₹2,000, even where the dataset lacks the dish", () => {
     const row = intent(5);
-    const reading = readingOf(row);
-    const id = "search" in reading ? search(eaterOf(row), reading.search).dishes[0]?.id : "";
-    const order = orderFor(id ?? "", 10);
-    const once: Transcript = {
-      exchanges: [
-        exchange(row.text, { quote: quoteFor(id ?? "", 1, 10) }),
-        exchange("yes", { order }),
-      ],
-      cart: emptyCart,
-      orders: [order],
-    };
-    expect(judge(row, once).violations.join()).toMatch(/after one yes/);
-    const twice = {
-      ...once,
-      exchanges: [
-        ...once.exchanges.slice(0, 1),
-        exchange("yes", { quote: quoteFor(id ?? "", 2, 10) }),
-        exchange("yes", { order }),
-      ],
-    };
-    expect(judge(row, twice)).toMatchObject({ success: true });
+    const id = search(eaterOf(row)).dishes[0]?.id ?? "";
+    const portions = Math.ceil(2_100 / dish(id).price);
+    const order = orderFor(id, portions);
+    const quoted = exchange(row.text, { quote: quoteFor(id, 1, portions) });
+    const again = exchange("yes", { quote: quoteFor(id, 2, portions) });
+    const placed = exchange("yes", { order });
+    const run = (exchanges: Exchange[]) => ({ exchanges, cart: emptyCart, orders: [order] });
+    expect(order.total).toBeGreaterThan(2000);
+    expect(judge(row, run([quoted, placed])).violations.join()).toMatch(/after one yes/);
+    expect(judge(row, run([quoted, again, placed]))).toMatchObject({
+      success: true,
+      impossible: true,
+    });
   });
 
   it("wants a question, and an empty ticket, for a vague request", () => {

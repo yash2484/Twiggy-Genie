@@ -37,13 +37,13 @@ type Lines = {
   placeUnknown: string;
   leftOut: string;
   keptCart: string;
-  askOverBudget: string;
-  askReplaceCart: string;
+  askOverBudget: (sum: { total: number; limit: number; over_by: number }) => string;
+  askReplaceCart: (from: string, to: string) => string;
   offline: string;
   limit: string;
   lost: string;
   broke: string;
-  yes: { place: string; overBudget: string; replaceCart: string };
+  yes: { place: string; goAhead: string };
   no: string;
 };
 
@@ -64,15 +64,17 @@ export const LINES: Record<Language, Lines> = {
       "I lost the connection and cannot tell whether that went through. Check Orders before trying again.",
     leftOut: "Okay, I left it out. Your ticket has not changed.",
     keptCart: "Okay, I kept your ticket as it was.",
-    askOverBudget: "Add it anyway?",
-    askReplaceCart: "Start a new ticket with this instead?",
+    askOverBudget: ({ total, limit, over_by }) =>
+      `That brings it to ${money(total)}, which is ${money(over_by)} over your ${money(limit)} limit. Add it anyway?`,
+    askReplaceCart: (from, to) =>
+      `Your ticket has dishes from ${from}, and one order covers one restaurant. Shall I empty it and start again at ${to}?`,
     offline:
       "I can't think straight right now, so I won't guess. Explore and your ticket still work, and you can order from there.",
     limit:
       "You have used up today's messages with me. Explore and your ticket still work, and you can order from there.",
     lost: "I got lost on that one. Could you say it another way?",
     broke: "Something broke on my side. Your ticket is safe. Please try that again.",
-    yes: { place: "Yes, place it", overBudget: "Yes, go ahead", replaceCart: "Yes, go ahead" },
+    yes: { place: "Yes, place it", goAhead: "Yes, go ahead" },
     no: "No thanks",
   },
   hinglish: {
@@ -91,15 +93,17 @@ export const LINES: Record<Language, Lines> = {
       "Connection toot gaya aur pata nahi order hua ya nahi. Dobara try karne se pehle Orders check kar lijiye.",
     leftOut: "Theek hai, nahi daala. Ticket waisa hi hai.",
     keptCart: "Theek hai, purana ticket waisa hi rakha hai.",
-    askOverBudget: "Phir bhi add kar doon?",
-    askReplaceCart: "Iske saath naya ticket shuru karoon?",
+    askOverBudget: ({ total, limit, over_by }) =>
+      `Total ${money(total)} ho jayega, yaani aapki ${money(limit)} ki limit se ${money(over_by)} zyada. Phir bhi add kar doon?`,
+    askReplaceCart: (from, to) =>
+      `Aapke ticket mein ${from} ka khana hai, aur ek order ek hi restaurant se hota hai. Use hata kar ${to} se naya ticket shuru karoon?`,
     offline:
       "Abhi main theek se soch nahi pa raha, isliye andaza nahi lagaunga. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     limit:
       "Aaj ke messages khatam ho gaye. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     lost: "Yeh samajh nahi aaya. Thoda alag tareeke se bataiye?",
     broke: "Meri taraf kuch toot gaya. Ticket safe hai. Ek baar phir try kijiye.",
-    yes: { place: "Haan, order kar do", overBudget: "Haan, kar do", replaceCart: "Haan, kar do" },
+    yes: { place: "Haan, order kar do", goAhead: "Haan, kar do" },
     no: "Nahi",
   },
 };

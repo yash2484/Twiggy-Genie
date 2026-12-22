@@ -17,6 +17,7 @@ import {
 import { parseAllergens } from "@/domain/allergens";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
+import { logUnexpected } from "../errors";
 import { findProfile, type Profile, saveProfile } from "../identity/profiles";
 import { readReply } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
@@ -54,6 +55,12 @@ const ASKS_TO_CANCEL =
 const modelCartEdit = toolContract.add_to_cart.input.omit({
   replace_cart: true,
   allow_over_budget: true,
+});
+
+const overBudgetDetails = z.object({ total: z.number(), limit: z.number(), over_by: z.number() });
+const differentRestaurantDetails = z.object({
+  cart_restaurant_name: z.string(),
+  requested_restaurant_name: z.string(),
 });
 
 /**
@@ -95,7 +102,7 @@ class Turn {
   #offerRequested = false;
   #clarification: { question: string; options: string[] } | null = null;
   /** The last edit that only the user can allow. A later edit that works makes it moot. */
-  #blocked: { kind: "over_budget" | "replace_cart"; edit: CartEdit; message: string } | null = null;
+  #blocked: { kind: "over_budget" | "replace_cart"; edit: CartEdit; ask: string } | null = null;
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -130,7 +137,7 @@ class Turn {
       }
       return await this.#converse();
     } catch (error) {
-      if (!this.deps.signal?.aborted) console.error("Genie turn failed", error);
+      if (!this.deps.signal?.aborted) logUnexpected("a Genie turn", error);
       this.reply.say(this.#lines.broke);
       return null;
     }
@@ -174,7 +181,13 @@ class Turn {
       return null;
     }
     if (!result.ok) {
-      const { code, message } = result.refusal;
+      const { code, message, details } = result.refusal;
+      if (code === "CONFIRMATION_USED" && typeof details.order_id === "string") {
+        // It went through already: from the ticket, another tab, or a first try whose answer got lost.
+        const placed = await this.#use("track_order", { order_id: details.order_id });
+        if (placed.ok) this.reply.say(this.#lines.placed(placed.output));
+        return null;
+      }
       if (code === "CONFIRMATION_EXPIRED" || code === "CONFIRMATION_STALE") {
         this.reply.say(this.#lines.quoteChanged);
         return this.#askToPlace();
@@ -209,18 +222,20 @@ class Turn {
 
   #askToLift(): Question | null {
     if (!this.#blocked) return null;
-    const { kind, edit, message } = this.#blocked;
-    const over = kind === "over_budget";
-    this.reply.say(`${message} ${over ? this.#lines.askOverBudget : this.#lines.askReplaceCart}`);
-    const yes = over ? this.#lines.yes.overBudget : this.#lines.yes.replaceCart;
-    this.reply.data("choices", { options: [yes, this.#lines.no] });
+    const { kind, edit, ask } = this.#blocked;
+    this.reply.say(ask);
+    this.reply.data("choices", { options: [this.#lines.yes.goAhead, this.#lines.no] });
     return { kind, edit };
   }
 
-  #noteBlock(edit: CartEdit, refusal: ToolRefusal): void {
-    const kind = { BUDGET_EXCEEDED: "over_budget", DIFFERENT_RESTAURANT: "replace_cart" } as const;
-    if (refusal.code === "BUDGET_EXCEEDED" || refusal.code === "DIFFERENT_RESTAURANT") {
-      this.#blocked = { kind: kind[refusal.code], edit, message: refusal.message };
+  #noteBlock(edit: CartEdit, { code, details }: ToolRefusal): void {
+    if (code === "BUDGET_EXCEEDED") {
+      const ask = this.#lines.askOverBudget(overBudgetDetails.parse(details));
+      this.#blocked = { kind: "over_budget", edit, ask };
+    } else if (code === "DIFFERENT_RESTAURANT") {
+      const to = differentRestaurantDetails.parse(details);
+      const ask = this.#lines.askReplaceCart(to.cart_restaurant_name, to.requested_restaurant_name);
+      this.#blocked = { kind: "replace_cart", edit, ask };
     }
   }
 
@@ -266,7 +281,7 @@ class Turn {
         break;
       } catch (error) {
         if (this.deps.signal?.aborted) return null;
-        console.error(`Genie model ${candidate.id} failed`, error);
+        logUnexpected(`Genie model ${candidate.id}`, error);
         // Once something reached the user or the ticket, another model must not start over.
         if (this.reply.parts.length > 0) break;
       }

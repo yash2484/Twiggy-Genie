@@ -1,75 +1,63 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { getDb } from "@/server/db/client";
 import { accessTokens } from "@/server/db/schema";
-import { errorResponse, readJson } from "@/server/http/responses";
-import { requireBrowserSession } from "@/server/http/session";
+import { HttpError } from "@/server/errors";
+import { asUser } from "@/server/http/as-user";
+import { authenticateBrowser } from "@/server/http/authenticate";
+import { readJson } from "@/server/http/responses";
 import { issueToken } from "@/server/identity/tokens";
 
 const MAX_ACTIVE_TOKENS = 10;
 
+const activeTokensOf = (userId: string) =>
+  and(
+    eq(accessTokens.userId, userId),
+    eq(accessTokens.purpose, "personal"),
+    isNull(accessTokens.revokedAt),
+    gt(accessTokens.expiresAt, new Date()),
+  );
+
 /** Active personal tokens. Only metadata: the token itself cannot be read back. */
-export async function GET(request: Request) {
-  try {
-    const userId = await requireBrowserSession(request);
-    const tokens = await getDb()
-      .select({
-        id: accessTokens.id,
-        label: accessTokens.label,
-        created_at: accessTokens.createdAt,
-        expires_at: accessTokens.expiresAt,
-      })
-      .from(accessTokens)
-      .where(
-        and(
-          eq(accessTokens.userId, userId),
-          eq(accessTokens.purpose, "personal"),
-          isNull(accessTokens.revokedAt),
-          gt(accessTokens.expiresAt, new Date()),
-        ),
-      )
-      .orderBy(desc(accessTokens.createdAt));
-    return Response.json({ tokens });
-  } catch (error) {
-    return errorResponse(error);
-  }
+export function GET(request: Request) {
+  return asUser(
+    request,
+    async ({ db, userId }) => ({
+      tokens: await db
+        .select({
+          id: accessTokens.id,
+          label: accessTokens.label,
+          created_at: accessTokens.createdAt,
+          expires_at: accessTokens.expiresAt,
+        })
+        .from(accessTokens)
+        .where(activeTokensOf(userId))
+        .orderBy(desc(accessTokens.createdAt)),
+    }),
+    authenticateBrowser,
+  );
 }
 
 const createSchema = z.object({ label: z.string().trim().min(1).max(40) });
 
 /** Shows the new token once. A bearer token cannot mint another, so a leak cannot renew itself. */
-export async function POST(request: Request) {
-  try {
-    const userId = await requireBrowserSession(request);
-    const { label } = createSchema.parse(await readJson(request));
-    const db = getDb();
-    const active = await db.$count(
-      accessTokens,
-      and(
-        eq(accessTokens.userId, userId),
-        eq(accessTokens.purpose, "personal"),
-        isNull(accessTokens.revokedAt),
-        gt(accessTokens.expiresAt, new Date()),
-      ),
-    );
-    if (active >= MAX_ACTIVE_TOKENS) {
+export function POST(request: Request) {
+  return asUser(
+    request,
+    async ({ db, userId }) => {
+      const { label } = createSchema.parse(await readJson(request));
+      if ((await db.$count(accessTokens, activeTokensOf(userId))) >= MAX_ACTIVE_TOKENS) {
+        throw new HttpError(
+          409,
+          "TOKEN_LIMIT",
+          "You already have ten active tokens. Revoke one first.",
+        );
+      }
+      const { id, token, expiresAt } = await issueToken(db, { userId, purpose: "personal", label });
       return Response.json(
-        {
-          error: {
-            code: "TOKEN_LIMIT",
-            message: "You already have ten active tokens. Revoke one first.",
-            details: { limit: MAX_ACTIVE_TOKENS },
-          },
-        },
-        { status: 409 },
+        { id, token, expires_at: expiresAt },
+        { status: 201, headers: { "cache-control": "no-store" } },
       );
-    }
-    const { id, token, expiresAt } = await issueToken(db, { userId, purpose: "personal", label });
-    return Response.json(
-      { id, token, expires_at: expiresAt },
-      { status: 201, headers: { "cache-control": "no-store" } },
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
+    },
+    authenticateBrowser,
+  );
 }

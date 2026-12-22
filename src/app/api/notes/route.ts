@@ -1,13 +1,7 @@
 import { listNotes } from "@/server/agent/memory";
-import { getDb } from "@/server/db/client";
-import { errorResponse } from "@/server/http/responses";
-import { requireBrowserSession } from "@/server/http/session";
+import { asUser } from "@/server/http/as-user";
 
-export async function GET(request: Request) {
-  try {
-    const userId = await requireBrowserSession(request);
-    return Response.json({ notes: await listNotes(getDb(), userId) });
-  } catch (error) {
-    return errorResponse(error);
-  }
+/** What Genie has noted about the caller's taste, newest first. */
+export function GET(request: Request) {
+  return asUser(request, async ({ db, userId }) => ({ notes: await listNotes(db, userId) }));
 }

@@ -57,10 +57,11 @@ export class ReplyWriter {
       data: { ...start, status: "running", outcome: null, code: null, ms: null } as StepData,
     };
     this.parts.push(part);
-    this.write(part);
+    // Copies, because the stream may read a chunk after the stored part has moved on.
+    this.write({ ...part });
     return (end) => {
       part.data = { ...part.data, ...end, ms: Math.round(performance.now() - startedAt) };
-      this.write(part);
+      this.write({ ...part });
     };
   }
 

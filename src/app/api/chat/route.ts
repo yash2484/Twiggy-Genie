@@ -4,29 +4,24 @@ import { genieModels } from "@/server/agent/models";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import { connectToolbox } from "@/server/agent/toolbox";
 import { takeTurn } from "@/server/agent/turn";
-import { getDb } from "@/server/db/client";
 import { env } from "@/server/env";
-import { errorResponse, readJson } from "@/server/http/responses";
-import { requireBrowserSession } from "@/server/http/session";
+import { logUnexpected } from "@/server/errors";
+import { asUser } from "@/server/http/as-user";
+import { readJson } from "@/server/http/responses";
 import { requireProfile } from "@/server/identity/profiles";
 import { issueToken, revokeToken } from "@/server/identity/tokens";
 
 export const maxDuration = 90;
 
-export async function GET(request: Request): Promise<Response> {
-  try {
-    const userId = await requireBrowserSession(request);
-    return Response.json({ conversation: await latestConversation(getDb(), userId) });
-  } catch (error) {
-    return errorResponse(error);
-  }
+export function GET(request: Request) {
+  return asUser(request, async ({ db, userId }) => ({
+    conversation: await latestConversation(db, userId),
+  }));
 }
 
-/** Everything that can be refused is refused here, before the stream starts. */
-export async function POST(request: Request): Promise<Response> {
-  try {
-    const db = getDb();
-    const userId = await requireBrowserSession(request);
+/** Everything that can be refused is refused before the stream starts, with a normal status. */
+export function POST(request: Request) {
+  return asUser(request, async ({ db, userId, now }) => {
     const body = chatRequestSchema.parse(await readJson(request));
     await requireProfile(db, userId);
     const turn = await openTurn(db, userId, body);
@@ -45,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
               toolbox,
               models: genieModels(),
               limits: { user: GENIE_DAILY_USER_LIMIT, total: GENIE_DAILY_TOTAL_LIMIT },
-              now: () => new Date(),
+              now,
               signal: request.signal,
             },
             (chunk) => writer.write(chunk),
@@ -56,12 +51,10 @@ export async function POST(request: Request): Promise<Response> {
         }
       },
       onError: (error) => {
-        console.error("Genie stream failed", error);
+        logUnexpected("a Genie turn", error);
         return "Something broke on my side. Your ticket is safe. Please try that again.";
       },
     });
     return createUIMessageStreamResponse({ stream });
-  } catch (error) {
-    return errorResponse(error);
-  }
+  });
 }

@@ -2,21 +2,11 @@ import { and, count, desc, eq, gt } from "drizzle-orm";
 import type { ChatRequest, GenieMessage } from "@/contract/chat";
 import type { Db } from "../db/client";
 import { conversations, messages, type OpenQuestion } from "../db/schema";
+import { HttpError } from "../errors";
 
 /** Enough to follow a conversation. Older messages stay on screen but leave the model's view. */
 const REMEMBERED_MESSAGES = 16;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-export class ConversationError extends Error {
-  constructor(readonly code: "CONVERSATION_NOT_FOUND" | "DUPLICATE_MESSAGE") {
-    super(
-      code === "DUPLICATE_MESSAGE"
-        ? "Genie already has that message."
-        : "That conversation does not exist.",
-    );
-    this.name = "ConversationError";
-  }
-}
 
 export interface OpenTurn {
   userId: string;
@@ -43,7 +33,9 @@ export async function openTurn(db: Db, userId: string, request: ChatRequest): Pr
       .from(conversations)
       .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
       .for("update");
-    if (!conversation) throw new ConversationError("CONVERSATION_NOT_FOUND");
+    if (!conversation) {
+      throw new HttpError(404, "CONVERSATION_NOT_FOUND", "That conversation does not exist.");
+    }
 
     const inserted = await tx
       .insert(messages)
@@ -56,7 +48,9 @@ export async function openTurn(db: Db, userId: string, request: ChatRequest): Pr
       })
       .onConflictDoNothing()
       .returning({ seq: messages.seq });
-    if (inserted.length === 0) throw new ConversationError("DUPLICATE_MESSAGE");
+    if (inserted.length === 0) {
+      throw new HttpError(409, "DUPLICATE_MESSAGE", "Genie already has that message.");
+    }
 
     await tx
       .update(conversations)

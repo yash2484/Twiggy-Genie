@@ -8,15 +8,15 @@ import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
 import type { ToolInput } from "@/contract/tools";
 import type { GenieChunk } from "@/server/agent/reply-writer";
-import { type ConversationError, latestConversation, openTurn } from "@/server/agent/store";
+import { latestConversation, openTurn } from "@/server/agent/store";
 import type { Toolbox } from "@/server/agent/toolbox";
 import { takeTurn } from "@/server/agent/turn";
-import { orders } from "@/server/db/schema";
+import { orders, quotes } from "@/server/db/schema";
 import { findProfile } from "@/server/identity/profiles";
 import { type Customer, newCustomer, seedCatalogue } from "./support/commerce";
-import { testDb } from "./support/db";
+import { createTestDb } from "./support/db";
 
-const db = testDb();
+const { db } = createTestDb();
 beforeAll(() => seedCatalogue(db));
 
 // --- A scripted model ---------------------------------------------------------
@@ -229,6 +229,23 @@ describe("a yes", () => {
   });
 });
 
+describe("a yes to a quote that was already used", () => {
+  it("shows the order it placed and does not make another", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    const asked = await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
+    const quote = asked.chunks.flatMap((chunk) =>
+      chunk.type === "data-ticket" && chunk.data.kind === "quote" ? [chunk.data.quote] : [],
+    )[0];
+    // The user pressed the button on the ticket, then typed yes as well.
+    await customer.call("place_order", { confirmation_id: quote?.confirmation_id ?? "" });
+    const reply = await chat.send("yes");
+    expect(reply.says).toMatch(/^Ordered\./);
+    expect(await ordersOf(customer)).toHaveLength(1);
+  });
+});
+
 describe("a no", () => {
   it("orders nothing and closes the question", async () => {
     const customer = await newCustomer(db);
@@ -277,7 +294,7 @@ describe("limits only the user can lift", () => {
       add(there ?? ""),
       { say: "That is from another kitchen." },
     ]);
-    expect(asked.says).toMatch(/new ticket/);
+    expect(asked.says).toMatch(/Shall I empty it and start again/);
     const kept = await chat.send("no");
     expect(kept.steps).toHaveLength(0);
     expect((await customer.call("view_cart", {})).items[0]?.dish_id).toBe(here);
@@ -312,9 +329,7 @@ describe("what the model gets", () => {
     const reply = await chat.send("wait, is it spicy?", [{ say: "Mild." }]);
 
     const prompt = JSON.stringify(reply.prompts);
-    const [quote] = await db.query.quotes.findMany({
-      where: (quotes, { eq }) => eq(quotes.userId, customer.userId),
-    });
+    const [quote] = await db.select().from(quotes).where(eq(quotes.userId, customer.userId));
     expect(quote).toBeDefined();
     expect(prompt).not.toContain(quote?.id);
     expect(prompt).not.toMatch(/"name":"(place_order|preview_order)"/);
@@ -412,7 +427,7 @@ describe("conversations", () => {
     await openTurn(db, mine.userId, request);
     await expect(openTurn(db, mine.userId, request)).rejects.toMatchObject({
       code: "DUPLICATE_MESSAGE",
-    } satisfies Partial<ConversationError>);
+    });
     await expect(
       openTurn(db, theirs.userId, { ...request, message: { id: randomUUID(), text: "hi" } }),
     ).rejects.toMatchObject({ code: "CONVERSATION_NOT_FOUND" });
