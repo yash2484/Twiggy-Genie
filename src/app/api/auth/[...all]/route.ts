@@ -1,16 +1,13 @@
 import { errorResponse, withReadBody } from "@/server/http/responses";
 import { getAuth } from "@/server/identity/auth";
 
-export function GET(request: Request): Promise<Response> {
-  return getAuth().handler(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  let bounded: Request;
+async function handle(request: Request): Promise<Response> {
   try {
-    bounded = await withReadBody(request);
+    const bounded = request.method === "POST" ? await withReadBody(request) : request;
+    return await getAuth().handler(bounded);
   } catch (error) {
     return errorResponse(error);
   }
-  return getAuth().handler(bounded);
 }
+
+export { handle as GET, handle as POST };

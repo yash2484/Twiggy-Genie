@@ -17,26 +17,51 @@ export const ALLERGENS = [...LABELLED_ALLERGENS, "fish"] as const;
 export type Allergen = (typeof ALLERGENS)[number];
 
 /**
- * People name foods, not labels. Names of two words are joined here, so "pine nut" is "pinenut".
+ * People name foods, not labels, in English and Hindi and in either script. Names of two words are
+ * joined here, so "pine nut" is "pinenut".
  */
 const FOODS: Record<Allergen, string> = {
-  dairy:
-    "milk lactose casein whey cheese paneer butter ghee makhan curd dahi yogurt yoghurt cream icecream malai khoya khoa mawa lassi buttermilk chaas doodh",
-  gluten: "wheat maida atta suji sooji rava semolina barley rye seitan bread",
-  soy: "soya soybean soyabean tofu tempeh edamame miso",
-  peanut: "groundnut peanutbutter moongphali mungfali singdana",
-  tree_nut:
-    "treenut cashew cashewnut almond walnut pistachio pista hazelnut pecan macadamia pinenut brazilnut chestnut kaju badam akhrot dryfruit",
-  egg: "anda mayonnaise mayo albumen",
-  shellfish:
-    "prawn shrimp crab lobster crayfish crustacean mollusc mollusk squid calamari octopus scallop clam mussel oyster jhinga",
-  fish: "salmon tuna sardine anchovy cod mackerel trout tilapia basa pomfret rohu hilsa surmai machli",
+  dairy: `
+    milk lactose casein whey cheese paneer butter ghee curd yogurt yoghurt cream icecream buttermilk
+    mozzarella cheddar parmesan custard makhan dahi malai khoya khoa mawa lassi chaas raita doodh dudh
+    दूध दही पनीर घी मक्खन मलाई खोया मावा छाछ लस्सी रायता चीज़`,
+  gluten: `
+    wheat maida atta suji sooji rava semolina barley rye seitan bread pasta noodle couscous coeliac
+    celiac roti chapati naan paratha pav
+    गेहूँ गेहूं मैदा आटा सूजी रवा जौ ब्रेड रोटी नान ग्लूटेन`,
+  soy: "soya soybean soyabean tofu tempeh edamame miso सोया सोयाबीन",
+  peanut: `
+    groundnut peanutbutter moongphali mungphali moongfali mungfali singdana
+    मूंगफली मूँगफली`,
+  tree_nut: `
+    treenut cashew cashewnut almond walnut pistachio pista hazelnut filbert pecan macadamia pinenut
+    brazilnut chestnut dryfruit kaju badam akhrot
+    काजू बादाम अखरोट पिस्ता मेवा`,
+  egg: "anda ande mayonnaise mayo albumen albumin अंडा अंडे अण्डा अण्डे",
+  shellfish: `
+    prawn shrimp crab lobster crayfish crawfish crustacean mollusc mollusk squid calamari octopus
+    scallop clam mussel oyster jhinga jheenga kekda
+    झींगा झींगे केकड़ा केकड़े`,
+  fish: `
+    salmon tuna sardine anchovy cod mackerel trout tilapia basa catfish pomfret rohu hilsa surmai
+    machli machhli
+    मछली`,
 };
+
+/** Hindi vowel signs are marks (\p{M}), and one letter can be written as one code point or two. */
+function wordsOf(text: string): string[] {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean);
+}
 
 /** A map, because a plain object also answers to words like "constructor". */
 const ALLERGEN_ALIASES = new Map<string, readonly Allergen[]>([
   ...ALLERGENS.flatMap((allergen) =>
-    FOODS[allergen].split(" ").map((food) => [food, [allergen]] as const),
+    wordsOf(FOODS[allergen]).map((food) => [food, [allergen]] as const),
   ),
   // One word can cover several labels, and we take the wider set.
   ["nut", ["peanut", "tree_nut"]],
@@ -52,8 +77,8 @@ export interface ParsedAllergens {
 
 /** Words around an allergen that do not name another food. */
 const FILLER = new Set(
-  "a all allergic allergies allergy and any anything food foods flour i im in items like my no of or products the to with".split(
-    " ",
+  wordsOf(
+    "a all allergic allergies allergy and any anything disease food foods flour have i im in intolerance intolerant items like my no of or products severe severely the to with",
   ),
 );
 
@@ -62,11 +87,7 @@ const FILLER = new Set(
  * `complete` is false when a word is left over, such as "coconut" in "coconut milk".
  */
 function read(phrase: string): { found: Allergen[]; complete: boolean } {
-  const words = phrase
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
+  const words = wordsOf(phrase);
   const found: Allergen[] = [];
   let complete = true;
   for (let at = 0; at < words.length; ) {

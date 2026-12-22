@@ -71,7 +71,7 @@ const ASKS_TO_CANCEL =
   /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
 /** "Don't cancel it", "don't want it cancelled" and "cancel mat karo" ask for the opposite. */
 const ASKS_NOT_TO_CANCEL =
-  /(?<!\p{L})(do not|don['’]?t|never(?! mind)|not)(( (ever|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
+  /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
 
 export function asksToCancel(text: string): boolean {
   return ASKS_TO_CANCEL.test(text.replace(ASKS_NOT_TO_CANCEL, " "));
