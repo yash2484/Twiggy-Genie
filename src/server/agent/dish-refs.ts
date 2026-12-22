@@ -36,7 +36,7 @@ export class DishRefs {
         if (written.startsWith(name)) rest = rest.trimStart().slice(name.length);
         this.mentioned.add(id);
       }
-      ready += this.#held.slice(0, match.index) + (dish ? `${dish.name} (₹${dish.price})` : "");
+      ready += this.#held.slice(0, match.index) + (dish ? `${dish.name} at ₹${dish.price}` : "");
       this.#held = rest;
     }
     const partial = PARTIAL_REF.exec(this.#held);
@@ -56,6 +56,6 @@ export class DishRefs {
     const dish = this.known.get(id);
     if (!dish) return held.slice(ref.length);
     this.mentioned.add(id);
-    return `${dish.name} (₹${dish.price})${held.slice(ref.length)}`;
+    return `${dish.name} at ₹${dish.price}${held.slice(ref.length)}`;
   }
 }

@@ -78,6 +78,7 @@
 @layer base {
   html {
     color-scheme: light;
+    scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
   }
   body {

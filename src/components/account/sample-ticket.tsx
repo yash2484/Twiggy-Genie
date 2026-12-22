@@ -11,10 +11,10 @@ export function SampleTicket() {
     <figure className="relative mx-auto w-full max-w-sm">
       <div aria-hidden="true">
         <div className="-rotate-3 translate-y-3 drop-shadow-[0_8px_14px_oklch(0.18_0.04_158/0.45)]">
-          <div className="perforated relative bg-canary px-5 pt-6 pb-36 text-carbon">
+          <div className="perforated relative bg-canary px-5 pt-6 pb-44 text-carbon">
             <TicketHead />
             <Line quantity={5} amount={1715} />
-            <p className="-rotate-6 absolute top-[6.6rem] left-1/2 -translate-x-1/2 rounded-md border-[3px] border-danger px-3 py-1 font-bold text-2xl text-danger uppercase tracking-wide">
+            <p className="-rotate-6 absolute top-[7rem] left-1/2 -translate-x-1/2 rounded-md border-[3px] border-danger px-3 py-1 font-bold text-2xl text-danger uppercase tracking-wide">
               Void
             </p>
           </div>

@@ -25,7 +25,7 @@ export function describeCall<T extends ToolName>(tool: T, input: ToolInput<T>): 
       const args = input as ToolInput<"add_to_cart">;
       if (args.replace_dish_id) return "Swapped a dish";
       if (args.mode === "set") return args.quantity === 0 ? "Removed a dish" : "Changed a quantity";
-      return "Added to the ticket";
+      return "Updated the ticket";
     }
     case "view_cart":
       return "Checked the ticket";
@@ -42,12 +42,38 @@ export function describeCall<T extends ToolName>(tool: T, input: ToolInput<T>): 
   }
 }
 
+/** "Added 1 x Masala Dosa." reads as the end of a line, not as a sentence of its own. */
+function changeInWords(change: string): string {
+  return (change.charAt(0).toLowerCase() + change.slice(1))
+    .replace(/\.$/, "")
+    .replace(/ x /g, " × ");
+}
+
+const RULED_OUT_BY: Record<keyof ToolOutput<"search_restaurants">["excluded"], string> = {
+  closed: "closed kitchens",
+  diet: "your diet",
+  allergen: "your allergies",
+  price: "price",
+  eta: "delivery time",
+  other_filters: "spice or rating",
+};
+
+function nothingFits(excluded: ToolOutput<"search_restaurants">["excluded"]): string {
+  const reasons = Object.entries(RULED_OUT_BY)
+    .map(([key, words]) => ({ words, n: excluded[key as keyof typeof excluded] }))
+    .filter(({ n }) => n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 2)
+    .map(({ words, n }) => `${n} by ${words}`);
+  return reasons.length > 0 ? `nothing fits, ruled out ${reasons.join(" and ")}` : "nothing fits";
+}
+
 export function describeOutcome<T extends ToolName>(tool: T, output: ToolOutput<T>): string {
   switch (tool) {
     case "search_restaurants": {
       const result = output as ToolOutput<"search_restaurants">;
       return result.total_dishes === 0
-        ? "nothing fits"
+        ? nothingFits(result.excluded)
         : `${count(result.total_dishes, "dish", "dishes")} at ${count(result.total_restaurants, "restaurant")}`;
     }
     case "get_menu": {
@@ -55,7 +81,7 @@ export function describeOutcome<T extends ToolName>(tool: T, output: ToolOutput<
       return `${restaurant.name}, ${dishes.filter((dish) => dish.orderable).length} of ${dishes.length} dishes fit`;
     }
     case "add_to_cart":
-      return (output as ToolOutput<"add_to_cart">).change;
+      return changeInWords((output as ToolOutput<"add_to_cart">).change);
     case "view_cart": {
       const cart = output as ToolOutput<"view_cart">;
       return cart.items.length === 0 ? "empty" : rupees(cart.total);

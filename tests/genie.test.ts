@@ -149,7 +149,7 @@ describe("a yes", () => {
       add(dish.dish_id),
       { say: `Added [${dish.dish_id}].` },
     ]);
-    expect(asked.says).toContain(`Added ${dish.name} (₹${dish.price}).`);
+    expect(asked.says).toContain(`Added ${dish.name} at ₹${dish.price}.`);
     expect(asked.says).toMatch(/Shall I place the order\?/);
     expect(await ordersOf(customer)).toHaveLength(0);
 

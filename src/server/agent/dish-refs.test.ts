@@ -16,7 +16,7 @@ function stream(text: string): { shown: string; mentioned: string[] } {
 describe("DishRefs", () => {
   it("writes the real name and price in place of an id", () => {
     expect(stream("Try [D0001] or [D0002]. Both are quick.")).toEqual({
-      shown: "Try Paneer Biryani (₹272) or Dal Makhani (₹190). Both are quick.",
+      shown: "Try Paneer Biryani at ₹272 or Dal Makhani at ₹190. Both are quick.",
       mentioned: ["D0001", "D0002"],
     });
   });
@@ -27,12 +27,12 @@ describe("DishRefs", () => {
 
   it("does not repeat a name the model also wrote", () => {
     expect(stream("Added [D0001] Paneer Biryani for you").shown).toBe(
-      "Added Paneer Biryani (₹272) for you",
+      "Added Paneer Biryani at ₹272 for you",
     );
   });
 
   it("handles an id at the very end, and other brackets", () => {
-    expect(stream("Added [D0002]").shown).toBe("Added Dal Makhani (₹190)");
+    expect(stream("Added [D0002]").shown).toBe("Added Dal Makhani at ₹190");
     expect(stream("Spice [mild] is fine").shown).toBe("Spice [mild] is fine");
     expect(stream("Cut off [D00").shown).toBe("Cut off ");
   });

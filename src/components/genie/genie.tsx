@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTicket } from "@/client/ticket-provider";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
 import { Button } from "../ui/button";
+import { cn } from "../ui/cn";
 import { Composer } from "./composer";
 import { Message, Thinking } from "./message";
 
@@ -82,12 +83,19 @@ function Conversation({
   }
 
   const lastAsked = messages.findLast(({ role }) => role === "user");
+  const empty = messages.length === 0;
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-4rem-var(--dock-height,0px))] max-w-3xl flex-col px-4 sm:px-6">
-      {messages.length === 0 ? (
-        <Welcome greeting={greeting} starters={starters} onChoose={send} />
+      {empty ? (
+        <div className="pt-8 pb-6 lg:pt-12">
+          <h1 className="max-w-[16ch] text-4xl sm:text-5xl">{greeting}</h1>
+          <p className="mt-3 max-w-prose text-ink-soft text-lg">
+            I find it, check it against your profile and fill the ticket. You always get the last
+            word before anything is ordered.
+          </p>
+        </div>
       ) : (
-        <>
+        <div className="flex flex-1 flex-col">
           <div className="flex justify-end pt-3">
             <Button variant="quiet" size="sm" onClick={onNew}>
               <SquarePen aria-hidden size={16} />
@@ -108,61 +116,47 @@ function Conversation({
               );
             })}
             {status === "submitted" && messages.at(-1)?.role === "user" && <Thinking />}
-            {error && (
-              <div role="alert" className="rounded-control bg-danger-soft px-4 py-3">
-                <p>
-                  That reply did not reach you. Your ticket on the server is safe, and nothing was
-                  ordered unless Orders shows it.
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="mt-2.5"
-                  onClick={() => send(textOf(lastAsked))}
-                >
-                  Send it again
-                </Button>
-              </div>
-            )}
+            {error && <LostReply onRetry={() => send(textOf(lastAsked))} />}
           </div>
-        </>
+        </div>
       )}
-      <div className="sticky bottom-[var(--dock-height,0px)] z-10 bg-ground pb-4 sm:pb-6">
+      {/* The same box in both states, so what is typed and the focus survive the first message. */}
+      <div
+        className={cn(
+          !empty && "sticky bottom-[var(--dock-height,0px)] z-10 bg-ground pb-4 sm:pb-6",
+        )}
+      >
         <Composer busy={busy} onSend={send} onStop={stop} inputRef={input} />
       </div>
+      {empty && (
+        <ul className="mt-5 divide-y divide-line border-line border-y">
+          {starters.map((starter) => (
+            <li key={starter}>
+              <button
+                type="button"
+                onClick={() => send(starter)}
+                className="flex min-h-13 w-full items-center px-1 text-left font-medium text-leaf-800 text-lg transition-colors hover:bg-leaf-100"
+              >
+                {starter}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
-function Welcome({
-  greeting,
-  starters,
-  onChoose,
-}: {
-  greeting: string;
-  starters: string[];
-  onChoose: (text: string) => void;
-}) {
+function LostReply({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="flex flex-1 flex-col justify-end pt-10 pb-6">
-      <h1 className="max-w-[16ch] text-4xl sm:text-5xl">{greeting}</h1>
-      <p className="mt-3 max-w-prose text-ink-soft text-lg">
-        I find it, check it against your profile and fill the ticket. You always get the last word
-        before anything is ordered.
+    <div role="alert" className="rounded-control bg-danger-soft px-4 py-3">
+      <p>
+        That reply did not reach you. Your ticket on the server is safe, and nothing was ordered
+        unless Orders shows it.
       </p>
-      <ul className="mt-7 divide-y divide-line border-line border-y">
-        {starters.map((starter) => (
-          <li key={starter}>
-            <button
-              type="button"
-              onClick={() => onChoose(starter)}
-              className="flex min-h-13 w-full items-center px-1 text-left font-medium text-leaf-800 text-lg transition-colors hover:bg-leaf-100"
-            >
-              {starter}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Button variant="secondary" size="sm" className="mt-2.5" onClick={onRetry}>
+        Send it again
+      </Button>
     </div>
   );
 }

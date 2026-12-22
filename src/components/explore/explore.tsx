@@ -176,7 +176,8 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
 
 function CuisineTabs({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <fieldset className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+    // A fieldset will not shrink below its content unless told to, so min-w-0 is what lets it scroll.
+    <fieldset className="-mx-4 mt-4 flex min-w-0 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
       <legend className="sr-only">Cuisine</legend>
       {["", ...CUISINES].map((cuisine) => (
         <button
