@@ -49,7 +49,7 @@ const FOODS: Record<Allergen, string> = {
 };
 
 /** Hindi vowel signs are marks (\p{M}), and one letter can be written as one code point or two. */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   return text
     .normalize("NFC")
     .toLowerCase()

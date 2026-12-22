@@ -24,11 +24,13 @@ import {
   toolContract,
 } from "@/contract/tools";
 import { holdsAllergy } from "@/domain/allergens";
+import { allergyInNote, coversNote } from "@/domain/allergy-note";
 import { cartVersion } from "../commerce";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
 import { logUnexpected } from "../errors";
 import { addAllergens, findProfile } from "../identity/profiles";
+import { asksToCancel } from "./cancel-request";
 import { readReply } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
 import { DishRefs, type KnownDishes } from "./dish-refs";
@@ -67,32 +69,6 @@ const MAX_STEPS = 8;
 /** A reply is three sentences. The rest is room to think, and a ceiling on what a step can cost. */
 const MAX_OUTPUT_TOKENS = 8_000;
 const MAX_CARDS = 5;
-/** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
-const ASKS_TO_CANCEL =
-  /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
-/** "You did not cancel it" and "cancel nahi kiya" complain that nobody did, and "if not, cancel it" asks. */
-const WANTED_IT_CANCELLED =
-  /(?<!\p{L})((did|if) not cancel|(cancel\p{L}*|कैंसल|कैंसिल) (nahin?|नहीं) (kiya|kia|hua|ho|किया|हुआ|हो))(?![\p{L}\p{M}])/iu;
-/** "Did you cancel it?" and "is my order cancelled?" only ask what happened. */
-const ASKS_IF_CANCELLED =
-  /(?<!\p{L})((?<!(you|u|i|we|they) )did|was|were|is|are|has|have) (you|u|it|that|this|they|(the|my|that|this)( \p{L}+)? order)( (already|just|really|ever|been|get|got|being))* cancel\p{L}*/giu;
-/** "Don't cancel it" and "cancel mat karo" ask for the opposite. */
-const ASKS_NOT_TO_CANCEL =
-  /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|even|dare|you|to|want|need|wish|ask|asked|told))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( (?!ky|क्य)\p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
-
-/** "Won't you cancel it?" is a request, whatever its first word looks like. */
-const ASKS_NICELY =
-  /(?<!\p{L})((wo|would)n['’]?t you|why (do|wo)n['’]?t (you|we)|why not)(?!\p{L})/giu;
-
-export function asksToCancel(text: string): boolean {
-  if (WANTED_IT_CANCELLED.test(text)) return true;
-  const rest = [ASKS_NICELY, ASKS_IF_CANCELLED, ASKS_NOT_TO_CANCEL].reduce(
-    (left, pattern) => left.replace(pattern, " "),
-    text,
-  );
-  return ASKS_TO_CANCEL.test(rest);
-}
-
 /** The provider refused the call before running the model, so nothing was billed. */
 function wasTurnedAway(error: unknown): boolean {
   const last = RetryError.isInstance(error) ? error.lastError : error;
@@ -119,14 +95,7 @@ function allergiesIn(input: unknown): string[] {
   return textsIn("allergens" in input ? input.allergens : input);
 }
 
-/** A note about an allergy would only be a note: nothing refuses a dish because of it. */
-const NAMES_AN_ALLERGY = /allerg|intoleran|एलर्जी/iu;
-const DENIES_AN_ALLERGY =
-  /(?<!\p{L})(no|not|non|without)[\s-]+(\p{L}+\s+)?(allerg|intoleran)|(allerg\p{L}*|एलर्जी)\s+(none|nahin?|नहीं)/iu;
-
 const ALLERGY_STEP = { tool: "add_allergy", label: "Updated your allergies" } as const;
-/** Stands for an allergy the model noted down as a taste, until it calls the right tool. */
-const NOTED = "noted";
 /** What the model hears when a tool breaks, as opposed to being refused. */
 const TOOL_BROKE =
   "That failed on our side, and it may not have happened. Do not say that it was done.";
@@ -192,7 +161,9 @@ class Turn {
   #clarification: { question: string; options: string[] } | null = null;
   /** What the model tried to save as an allergy, in its words, whether or not the call was any good. */
   readonly #allergiesHeard: string[] = [];
-  /** Calls to save an allergy that never said which one: cut off, empty, garbled or to the wrong tool. */
+  /** Allergies the model tried to pass off as a note about taste, which would refuse no dish. */
+  readonly #allergyNotes: string[] = [];
+  /** Calls to save an allergy that never said which one: cut off, empty or garbled. */
   readonly #unreadAllergyCalls = new Set<string>();
   /** The last edit that only the user can allow. A later edit that works makes it moot. */
   #blocked: (Extract<Question, { edit: CartEdit }> & { ask: string }) | null = null;
@@ -463,10 +434,14 @@ class Turn {
   /** Asks the profile, because a save can fail after it happened, and another call can make up for it. */
   async #missedAnAllergy(): Promise<boolean> {
     if (this.#unreadAllergyCalls.size > 0) return true;
-    if (this.#allergiesHeard.length === 0) return false;
+    if (this.#allergiesHeard.length + this.#allergyNotes.length === 0) return false;
     try {
       const profile = await findProfile(this.deps.db, this.turn.userId);
-      return !profile || !this.#allergiesHeard.every((phrase) => holdsAllergy(profile, phrase));
+      return !(
+        profile &&
+        this.#allergiesHeard.every((phrase) => holdsAllergy(profile, phrase)) &&
+        this.#allergyNotes.every((note) => coversNote(profile, note))
+      );
     } catch (error) {
       logUnexpected("checking a saved allergy", error);
       return true;
@@ -520,10 +495,8 @@ class Turn {
       } else if (part.type === "tool-call" && part.toolName === "add_allergy") {
         const words = allergiesIn(part.input);
         this.#allergiesHeard.push(...words);
-        if (words.length > 0) {
-          this.#unreadAllergyCalls.delete(part.toolCallId);
-          this.#unreadAllergyCalls.delete(NOTED);
-        } else this.#unreadAllergyCalls.add(part.toolCallId);
+        if (words.length > 0) this.#unreadAllergyCalls.delete(part.toolCallId);
+        else this.#unreadAllergyCalls.add(part.toolCallId);
       } else if (part.type === "tool-error" && part.toolName === "add_allergy") {
         const done = this.reply.step(ALLERGY_STEP);
         done({ status: "refused", outcome: "could not save it", code: "INVALID_INPUT" });
@@ -612,8 +585,9 @@ class Turn {
         inputSchema: z.object({ note: plainText(120).trim().min(3) }),
         execute: ({ note }) =>
           this.#forModel("remember", async () => {
-            if (NAMES_AN_ALLERGY.test(note) && !DENIES_AN_ALLERGY.test(note)) {
-              this.#unreadAllergyCalls.add(NOTED);
+            const allergy = allergyInNote(note);
+            if (allergy) {
+              this.#allergyNotes.push(allergy);
               return "Not saved, because a note does not rule out any dish. Use add_allergy.";
             }
             const save = () => saveNote(this.deps.db, this.turn.userId, note);

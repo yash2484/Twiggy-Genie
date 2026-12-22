@@ -23,6 +23,8 @@ function createAuth() {
     baseURL: APP_URL,
     secret: BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(), { provider: "pg", schema, usePlural: true }),
+    // Friends who open a group link share one Wi-Fi. The default lets in three every ten seconds.
+    rateLimit: { customRules: { "/sign-in/anonymous": { window: 10, max: 20 } } },
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     databaseHooks: {
       user: { create: { before: checkName }, update: { before: checkName } },
