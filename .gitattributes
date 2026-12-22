@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# The supplied dataset is stored byte for byte so its digest stays checkable.
+data/** -text

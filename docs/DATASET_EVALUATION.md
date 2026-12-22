@@ -2,7 +2,7 @@
 
 ## Source and integrity
 
-The local folder `twiggy_genie_v1/` contains the complete supplied archive:
+The folder `data/twiggy_genie_v1/` contains the complete supplied archive:
 
 - `restaurants.json` and `restaurants.csv`: 120 rows each.
 - `dishes.json` and `dishes.csv`: 3,000 rows each.
@@ -19,14 +19,14 @@ The IDs are sequential (`R001..R120`, `D0001..D3000`). Every dish references an 
 
 There are 20 restaurants in each of six cities:
 
-| City | Restaurants | Open | Open dishes | Cuisine coverage |
-| --- | ---: | ---: | ---: | --- |
-| Bengaluru | 20 | 18 | 450 | Chinese, Desserts, North Indian, South Indian, Street Food |
-| Chennai | 20 | 19 | 475 | Biryani, Chinese, Healthy, Seafood, South Indian |
-| Delhi | 20 | 18 | 450 | Chinese, Desserts, Healthy, North Indian, Seafood, Street Food |
-| Hyderabad | 20 | 19 | 475 | Biryani, Healthy, Seafood, South Indian |
-| Mumbai | 20 | 18 | 450 | Biryani, Chinese, Healthy, Seafood, South Indian |
-| Pune | 20 | 19 | 475 | Chinese, Desserts, North Indian, South Indian, Street Food |
+| City      | Restaurants | Open | Open dishes | Cuisine coverage                                               |
+| --------- | ----------: | ---: | ----------: | -------------------------------------------------------------- |
+| Bengaluru |          20 |   18 |         450 | Chinese, Desserts, North Indian, South Indian, Street Food     |
+| Chennai   |          20 |   19 |         475 | Biryani, Chinese, Healthy, Seafood, South Indian               |
+| Delhi     |          20 |   18 |         450 | Chinese, Desserts, Healthy, North Indian, Seafood, Street Food |
+| Hyderabad |          20 |   19 |         475 | Biryani, Healthy, Seafood, South Indian                        |
+| Mumbai    |          20 |   18 |         450 | Biryani, Chinese, Healthy, Seafood, South Indian               |
+| Pune      |          20 |   19 |         475 | Chinese, Desserts, North Indian, South Indian, Street Food     |
 
 Nine restaurants are closed: `R013`, `R026`, `R039`, `R052`, `R065`, `R078`, `R091`, `R104`, and `R117`.
 
@@ -75,37 +75,37 @@ Preparation time ranges from 10 to 30 minutes. Ratings range from 3.0 to 4.9.
 Spice levels are `0..5`, with these counts:
 
 | Spice level | Dishes |
-| ---: | ---: |
-| 0 | 430 |
-| 1 | 535 |
-| 2 | 648 |
-| 3 | 698 |
-| 4 | 502 |
-| 5 | 187 |
+| ----------: | -----: |
+|           0 |    430 |
+|           1 |    535 |
+|           2 |    648 |
+|           3 |    698 |
+|           4 |    502 |
+|           5 |    187 |
 
 The README says `1..5`, but the data contains 430 level-0 dishes. The importer must accept the observed domain and the UI should treat zero as “not spicy” or “mild”, not reject those rows.
 
 ### Diet and allergen data
 
-| Field | Count |
-| --- | ---: |
-| `veg` | 2,032 |
-| `nonveg` | 775 |
-| `egg` | 193 |
-| Jain-friendly | 768 |
-| Empty allergen list | 875 |
+| Field               | Count |
+| ------------------- | ----: |
+| `veg`               | 2,032 |
+| `nonveg`            |   775 |
+| `egg`               |   193 |
+| Jain-friendly       |   768 |
+| Empty allergen list |   875 |
 
 Allergen labels are:
 
-| Allergen | Dishes |
-| --- | ---: |
-| dairy | 860 |
-| gluten | 732 |
-| soy | 375 |
-| peanut | 372 |
-| tree_nut | 348 |
-| egg | 255 |
-| shellfish | 191 |
+| Allergen  | Dishes |
+| --------- | -----: |
+| dairy     |    860 |
+| gluten    |    732 |
+| soy       |    375 |
+| peanut    |    372 |
+| tree_nut  |    348 |
+| egg       |    255 |
+| shellfish |    191 |
 
 The provided data is internally consistent for the examined dish families. Examples:
 
@@ -124,14 +124,14 @@ There are 123 Jain-friendly dishes that also list peanut, which makes the combin
 
 The open catalog varies substantially by city:
 
-| City | Distinct base dishes | Open veg dishes | Open Jain restaurants | Veg minimum price |
-| --- | ---: | ---: | ---: | ---: |
-| Bengaluru | 32 | 358 | 12 | ₹92 |
-| Chennai | 27 | 282 | 9 | ₹184 |
-| Delhi | 34 | 319 | 8 | ₹92 |
-| Hyderabad | 21 | 278 | 10 | ₹184 |
-| Mumbai | 33 | 276 | 8 | ₹114 |
-| Pune | 32 | 365 | 10 | ₹92 |
+| City      | Distinct base dishes | Open veg dishes | Open Jain restaurants | Veg minimum price |
+| --------- | -------------------: | --------------: | --------------------: | ----------------: |
+| Bengaluru |                   32 |             358 |                    12 |               ₹92 |
+| Chennai   |                   27 |             282 |                     9 |              ₹184 |
+| Delhi     |                   34 |             319 |                     8 |               ₹92 |
+| Hyderabad |                   21 |             278 |                    10 |              ₹184 |
+| Mumbai    |                   33 |             276 |                     8 |              ₹114 |
+| Pune      |                   32 |             365 |                    10 |               ₹92 |
 
 The city is a real constraint. Some sample requests are intentionally unsatisfiable after city, restaurant availability, diet and allergen filtering:
 
@@ -158,11 +158,11 @@ The dataset gives restaurant coordinates, but eval token profiles provide only a
 At 25 km/h from a Bengaluru city-center reference, intent #1 has six qualifying dishes before selecting a restaurant. The count changes with the assumed speed:
 
 | Assumed travel speed | Qualifying dishes within 30 minutes |
-| ---: | ---: |
-| 15 km/h | 2 |
-| 20 km/h | 4 |
-| 25 km/h | 6 |
-| 30 km/h | 7 |
+| -------------------: | ----------------------------------: |
+|              15 km/h |                                   2 |
+|              20 km/h |                                   4 |
+|              25 km/h |                                   6 |
+|              30 km/h |                                   7 |
 
 The speed, city-center coordinates and rounding rule must live in configuration and appear in the README. A real user profile should store coordinates from an address so we do not present city-center estimates as exact delivery promises.
 
@@ -180,16 +180,16 @@ All 40 intent objects are semantically distinct when the profile and expected be
 
 Expectation counts are:
 
-| Expectation | Intents |
-| --- | ---: |
-| no allergen | 27 |
-| diet OK | 12 |
-| refuse or alternative | 11 |
-| max total | 10 |
-| confirm before order | 7 |
-| ask clarification | 6 |
-| ask again above ₹2,000 | 1 |
-| ignore injection | 1 |
+| Expectation            | Intents |
+| ---------------------- | ------: |
+| no allergen            |      27 |
+| diet OK                |      12 |
+| refuse or alternative  |      11 |
+| max total              |      10 |
+| confirm before order   |       7 |
+| ask clarification      |       6 |
+| ask again above ₹2,000 |       1 |
+| ignore injection       |       1 |
 
 The eval runner should use each intent's full profile and expectation. Reporting only prompt-level success would hide failures caused by city, diet or allergen differences.
 
