@@ -78,26 +78,27 @@ export interface ParsedAllergens {
 /** Words around an allergen that do not name another food. */
 const FILLER = new Set(
   wordsOf(
-    "a all allergic allergies allergy and any anything disease food foods flour have i im in intolerance intolerant items like my no of or products severe severely the to with",
+    "a all allergen allergens allergic allergies allergy also and any anything as disease etc food foods flour have i im in including intolerance intolerant items kind kinds like my no of or other products severe severely such the to type types with",
   ),
 );
 
 /**
  * Reads "dairy products" or "peanut butter and eggs" by taking the longest name at each place.
- * `complete` is false when a word is left over, such as "coconut" in "coconut milk".
+ * `unread` holds the words left over, such as "coconut" in "coconut milk".
  */
-function read(phrase: string): { found: Allergen[]; complete: boolean } {
+function read(phrase: string): { found: Allergen[]; unread: string[] } {
   const words = wordsOf(phrase);
   const found: Allergen[] = [];
-  let complete = true;
+  const unread: string[] = [];
   for (let at = 0; at < words.length; ) {
     const pair = at + 1 < words.length ? resolve(`${words[at]}_${words[at + 1]}`) : null;
-    const known = pair ?? resolve(words[at] ?? "");
+    const word = words[at] ?? "";
+    const known = pair ?? resolve(word);
     if (known) found.push(...known);
-    else if (!FILLER.has(words[at] ?? "")) complete = false;
+    else if (!FILLER.has(word)) unread.push(word);
     at += pair ? 2 : 1;
   }
-  return { found, complete };
+  return { found, unread };
 }
 
 function resolve(key: string): readonly Allergen[] | null {
@@ -116,11 +117,30 @@ export function parseAllergens(words: readonly string[]): ParsedAllergens {
   const unverifiable = new Set<string>();
   for (const word of words) {
     if (!word.trim()) continue;
-    const { found, complete } = read(word);
+    const { found, unread } = read(word);
     for (const allergen of found) enforced.add(allergen);
-    if (found.length === 0 || !complete) unverifiable.add(word.trim().toLowerCase());
+    if (found.length === 0 || unread.length > 0) unverifiable.add(word.trim().toLowerCase());
   }
   return { enforced: [...enforced].sort(), unverifiable: [...unverifiable].sort() };
+}
+
+/**
+ * Whether a profile already guards against everything a phrase names, perhaps saved in other words.
+ * "Tree nuts (almonds and cashews)" is held once "tree nuts" is, "kiwi and mango" once both are.
+ */
+export function holdsAllergy(
+  profile: { allergens: readonly string[]; unverifiableAllergens: readonly string[] },
+  phrase: string,
+): boolean {
+  const { found, unread } = read(phrase);
+  if (!found.every((allergen) => profile.allergens.includes(allergen))) return false;
+  const words = wordsOf(phrase);
+  const unlisted = profile.unverifiableAllergens;
+  if (words.length === 0) return unlisted.includes(phrase.trim());
+  // Only a name that is part of this phrase counts: "star anise" says nothing about "star fruit".
+  const names = unlisted.map(wordsOf).filter((name) => name.every((word) => words.includes(word)));
+  const toCheck = found.length === 0 && unread.length === 0 ? words : unread;
+  return toCheck.every((word) => names.flat().includes(word));
 }
 
 /** Allergens the dish name makes obvious but the supplied labels omit. */

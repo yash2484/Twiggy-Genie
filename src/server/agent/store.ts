@@ -78,7 +78,10 @@ export async function openTurn(db: Db, userId: string, request: ChatRequest): Pr
   });
 }
 
-/** Stores the reply and the question it asks together, so neither can exist without the other. */
+/**
+ * Stores the reply and the question it asks together, so neither can exist without the other. Safe to
+ * repeat when the first answer got lost.
+ */
 export async function closeTurn(
   db: Db,
   turn: OpenTurn,
@@ -90,13 +93,18 @@ export async function closeTurn(
   },
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.insert(messages).values({
-      id: reply.id,
-      conversationId: turn.conversationId,
-      role: "assistant",
-      parts: reply.parts,
-      modelText: reply.modelText,
-    });
+    const inserted = await tx
+      .insert(messages)
+      .values({
+        id: reply.id,
+        conversationId: turn.conversationId,
+        role: "assistant",
+        parts: reply.parts,
+        modelText: reply.modelText,
+      })
+      .onConflictDoNothing()
+      .returning({ seq: messages.seq });
+    if (inserted.length === 0) return;
     await tx
       .update(conversations)
       .set({ openQuestion: reply.question, updatedAt: new Date() })
