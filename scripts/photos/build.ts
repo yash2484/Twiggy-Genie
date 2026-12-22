@@ -24,7 +24,7 @@ const manifestSchema = z.record(
   z.strictObject({
     title: z.string().min(1),
     author: z.string().min(1),
-    license: z.string().regex(/^(CC0|CC BY(-SA)? \d\.\d)$/),
+    license: z.string().regex(/^(CC0|Public domain|CC BY(-SA)? \d\.\d)$/),
     licenseUrl: httpsUrl,
     source: httpsUrl,
     download: httpsUrl,

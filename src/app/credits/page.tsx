@@ -16,7 +16,7 @@ export default function CreditsPage() {
       <p className="mt-3 text-ink-soft">
         Each photo shows the kind of dish, not a particular kitchen's plate. We cropped and resized
         them, and softened a few slightly to keep the files small. Each edited copy is offered under
-        the same licence as its original.
+        the same terms as its original.
       </p>
       <ul className="mt-8 border-line border-t">
         {credits.map(([dish, photo]) => (

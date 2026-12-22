@@ -17,6 +17,7 @@ const FOLDER = path.join(process.cwd(), "public", "dishes");
 const CREDITS = Object.entries(photos);
 const LICENCE_PATHS: Record<string, string> = {
   CC0: "/publicdomain/zero/1.0",
+  "Public domain": "/publicdomain/mark/1.0",
   "CC BY 2.0": "/licenses/by/2.0",
   "CC BY 3.0": "/licenses/by/3.0",
   "CC BY 4.0": "/licenses/by/4.0",
