@@ -27,7 +27,9 @@ function createAuth() {
     databaseHooks: {
       user: { create: { before: checkName }, update: { before: checkName } },
     },
-    // Its own logger prints whole errors, and a failed session query has the session token in it.
+    // Left to itself, Better Auth prints whole errors, and a failed query holds session tokens,
+    // emails and password hashes. The route catches what it throws and logs it without them.
+    onAPIError: { throw: true },
     logger: {
       log: (level, message) => {
         if (level === "error")

@@ -4,13 +4,13 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                                          |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**, locally | Passed at `5a36821`. CI is still to be read                                              |
-| 1. Commerce rules, eval token     | **FAIL**          | 1.1 and 1.5 failed at `5a36821`. Fixed, waiting for the third check                      |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `5a36821`. The live HTTPS run needs a deployment                               |
-| 3. Genie                          | **FAIL**          | 3.1 failed at `5a36821`. Fixed, waiting for the third check. Never run with a real model |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                             |
+| Phase                             | Gate              | What is missing                                                               |
+| --------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `f783f09`                                                        |
+| 1. Commerce rules, eval token     | **FAIL**          | 1.5 failed at `f783f09`, the rest passed. Fixed, waiting for the fourth check |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `f783f09`. The live HTTPS run needs a deployment                    |
+| 3. Genie                          | **INCONCLUSIVE**  | 3.1 and 3.2 passed with a stand-in model. Never run with a real one           |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                  |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
@@ -20,9 +20,24 @@ Branch `t3/group-orders-backend`, on top of PR 1. Not pushed. Decisions are in [
 
 **Built:** a link the host shares from the ticket, a page where friends pick under their own food rules, one quote and one order for everyone, and each person's own view of the delivery.
 
-**Checked by the author:** 453 of 453 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
+**Checked by the author:** 478 of 478 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
 
 **Not checked:** a full group, the page after a cancelled or delivered order, and Genie with a real model while a group is open. **Gate: INCONCLUSIVE** until someone who did not write it has checked it.
+
+## 22 Dec 2026: third independent check, of `f783f09`
+
+A new Opus 5.6. Verdict: **not ready**, for one reason. Every other fix from the second check held, and so did 1.1, 1.2, 1.3, 2.1, 2.3 to 2.6 and 3.1.
+
+| Found                                                                                                                                                             | Severity | Now                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------- |
+| When the database failed during sign-in, sign-up or a password change, Better Auth's own router printed emails, new session tokens and password hashes to the log | Medium   | It hands its errors to our route, which logs the driver's message and stack only |
+| Allergies in Devanagari, and words such as naan, pasta, mozzarella and coeliac, were only a warning                                                               | Medium   | Enforced, in both scripts                                                        |
+| "yes . . ." counted as a yes, and "yes ❤️" did not                                                                                                                | Low      | The other way round                                                              |
+| "No need to cancel" and "I won't cancel" gave the model the cancel tool                                                                                           | Low      | They do not                                                                      |
+| "Here is a fresh one" could be followed by a refusal                                                                                                              | Low      | Genie no longer promises a quote                                                 |
+| An idle database connection that dropped was an uncaught exception                                                                                                | Low      | Logged, and the next query opens a new one                                       |
+
+**Checked by the author:** a script breaks a scratch database in 13 ways, sends 18 requests each time to the account, page, REST and MCP routes, and searches the log. On `f783f09` it finds query values in 56 lines, password hashes in 8 and emails in 9. On the new build it finds none of these, and no name, address, browser, user id or token.
 
 ## 22 Dec 2026: second independent check, of `5a36821`
 
@@ -33,7 +48,7 @@ PASS: 0.1 to 0.3, 1.2 to 1.4, 2.1 to 2.8, 3.2. FAIL: 1.1, 1.5, 3.1. Not checked:
 | Found                                                                                          | Severity | Now                                                                                                        |
 | ---------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
 | When the session query failed under a page, Next.js printed the session token to the log       | Medium   | Pages throw the driver's error, which holds no values                                                      |
-| Hazelnut, yogurt, tofu, semolina and others were only a warning, though labels cover them      | Medium   | About 100 food names are enforced, in English and Hindi                                                    |
+| Hazelnut, yogurt, tofu, semolina and others were only a warning, though labels cover them      | Medium   | About 100 food names are enforced                                                                          |
 | `constructor` and `__proto__` as an allergy, diet or city gave a 500                           | Low      | Unknown words like any other                                                                               |
 | "yes and", "yes and then" and "yes :(" placed the order                                        | Low      | Not a yes. Neither is "yes…"                                                                               |
 | "Yes, empty the ticket" could empty a ticket that changed in the same instant, 15 times in 150 | Low      | Checked under the cart's lock                                                                              |
