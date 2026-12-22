@@ -1,5 +1,6 @@
 import { getDb } from "@/server/db/client";
 import { dishes, restaurants } from "@/server/db/schema";
+import { logUnexpected } from "@/server/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function GET() {
       { status: ready ? 200 : 503 },
     );
   } catch (error) {
-    console.error("Health check failed", error);
+    logUnexpected("the health check", error);
     return Response.json({ status: "database_unavailable" }, { status: 503 });
   }
 }

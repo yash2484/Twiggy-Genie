@@ -51,11 +51,17 @@ export function logUnexpected(where: string, error: unknown): void {
   );
 }
 
-/** For reads made by a page: Next.js logs whatever a page throws, so it must not hold a secret. */
+/**
+ * For reads made by a page: Next.js logs everything about whatever a page throws. The driver's
+ * error can quote the row it refused, so only its message and stack go on.
+ */
 export async function withoutQueryValues<T>(read: Promise<T>): Promise<T> {
   try {
     return await read;
   } catch (error) {
-    throw driverError(error);
+    const cause = driverError(error);
+    const safe = new Error(cause instanceof Error ? cause.message : "A read failed.");
+    if (cause instanceof Error) safe.stack = cause.stack;
+    throw safe;
   }
 }

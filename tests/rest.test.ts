@@ -260,7 +260,36 @@ describe("when the database goes away under a page", () => {
     } finally {
       log.mockRestore();
     }
-    await expect(withoutQueryValues(Promise.reject(wrapped))).rejects.toBe(cause);
+    await expect(withoutQueryValues(Promise.reject(wrapped))).rejects.toThrow("Lost it");
+  });
+
+  it("drops the row that Postgres quotes when a write breaks a constraint", async () => {
+    const detail = "Failing row contains (user_private).";
+    const failed = Object.assign(new Error("violates not-null constraint"), { detail });
+    const thrown = await withoutQueryValues(Promise.reject(failed)).catch((error) => error);
+    expect(inspect(thrown)).toContain("violates not-null constraint");
+    expect(inspect(thrown)).not.toContain("user_private");
+  });
+
+  it("answers account requests with a plain 500, and logs no email or password", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const query = vi.spyOn(Pool.prototype, "query").mockImplementation(() => {
+      throw new Error("Lost it");
+    });
+    try {
+      const body = { email: "asha@example.test", password: "password-0123" };
+      const response = await authPost(
+        send("POST", "/api/auth/sign-in/email", { origin: ORIGIN }, body),
+      );
+      expect(response.status).toBe(500);
+      expect((await response.json()).error.code).toBe("INTERNAL");
+      const logged = inspect(log.mock.calls, { depth: 10 });
+      expect(logged).toContain("Lost it");
+      expect(logged).not.toMatch(/asha@|password-0123|params/);
+    } finally {
+      query.mockRestore();
+      log.mockRestore();
+    }
   });
 
   it("neither the error nor the log repeats the session token or the user", async () => {

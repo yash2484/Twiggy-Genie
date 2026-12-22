@@ -157,18 +157,21 @@ const POLITE_PHRASES = byLength(POLITE);
 const HARMLESS =
   /[:;]-?\)+|[\p{L}\p{M}\p{N}\s.,!'"’‘“”…\-–—₹।]|👍|👌|🙏|😊|🙂|😀|😃|😄|😁|😋|🤤|🎉|✅|✔|❤|\p{Emoji_Modifier}/gu;
 
-/** "yes…" and "ok," trail off, as if more is coming. */
-const UNFINISHED = /(\.\.|[…,\-–—])\s*$/u;
+/** "yes…", "yes . . ." and "ok," trail off, as if more is coming. */
+const UNFINISHED = /(\.\s*\.|[…,\-–—])\s*$/u;
 
 function tokenize(text: string): string[] {
-  return text
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^\p{L}\p{M}\p{N}₹?]+/gu, " ")
-    .trim()
-    .split(" ")
-    .filter(Boolean);
+  return (
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      // The last one is invisible: phones add it after a symbol to ask for the coloured version.
+      .replace(/['’]|\uFE0F/g, "")
+      .replace(/[^\p{L}\p{M}\p{N}₹?]+/gu, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean)
+  );
 }
 
 /** True when the tokens are nothing but these phrases and politeness, with at least one phrase. */
