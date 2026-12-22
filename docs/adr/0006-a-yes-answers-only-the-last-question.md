@@ -16,12 +16,12 @@ The model gets a narrower set of tools than an outside MCP client. Its cart tool
 
 ## Ask or act
 
-| Situation | What Genie does | Decided by |
-| --- | --- | --- |
-| Can be undone: search, add, swap, change a quantity | Acts | Model |
-| Different answers would mean different food | Asks once, then has to act | Model asks, host blocks a second question in a row |
-| Spends money, goes over a limit, empties a ticket | Asks, always | Host |
-| Breaks diet or allergy | Refuses, and no yes can change it | Commerce service |
+| Situation                                           | What Genie does                   | Decided by                                         |
+| --------------------------------------------------- | --------------------------------- | -------------------------------------------------- |
+| Can be undone: search, add, swap, change a quantity | Acts                              | Model                                              |
+| Different answers would mean different food         | Asks once, then has to act        | Model asks, host blocks a second question in a row |
+| Spends money, goes over a limit, empties a ticket   | Asks, always                      | Host                                               |
+| Breaks diet or allergy                              | Refuses, and no yes can change it | Commerce service                                   |
 
 A reply ends on one question at most. If the model asked something, the host does not add its own.
 

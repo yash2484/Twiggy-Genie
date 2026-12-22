@@ -24,6 +24,26 @@ export function queryWords(query: string): string[] {
   return tokens(query).filter((word) => !forms(word).some((form) => FILLER.has(form)));
 }
 
+/**
+ * True when every word is in the dish's name, its cuisine or the kitchen's name. The kitchen's name
+ * counts only if the query gives all of it: "Biryani Express" sells kathi rolls, so someone asking
+ * for "chicken biryani" must not be shown those.
+ */
+export function matchesDish(
+  words: string[],
+  { dish, restaurant }: { dish: { name: string }; restaurant: { name: string; cuisine: string } },
+): boolean {
+  const unexplained = words.filter(
+    (word) => !matchesWord(word, dish.name) && !matchesWord(word, restaurant.cuisine),
+  );
+  if (unexplained.length === 0) return true;
+  const query = words.join(" ");
+  const namesKitchen = tokens(restaurant.name)
+    .filter((token) => !/^\d+$/.test(token))
+    .every((token) => matchesWord(token, query));
+  return namesKitchen && unexplained.every((word) => matchesWord(word, restaurant.name));
+}
+
 /** Whole words only, so "egg" does not match "veggie". */
 export function matchesWord(word: string, text: string): boolean {
   const wanted = forms(word);

@@ -7,7 +7,7 @@ import { type CatalogueEntry, catalogueIn } from "./catalogue";
 import type { CommerceContext } from "./context";
 import { checkEligibility, type Limits, narrowestDiet, type Violation } from "./eligibility";
 import { toDish, toRestaurant } from "./projection";
-import { matchesWord, queryWords } from "./query-words";
+import { matchesDish, matchesWord, queryWords } from "./query-words";
 import { allergenWarnings } from "./warnings";
 
 type SearchArgs = ToolArgs<"search_restaurants">;
@@ -59,8 +59,7 @@ export async function searchRestaurants(
     // The cuisine counts as part of the words. "Chinese, but no soy" should report the Chinese
     // dishes that soy removed, not every dish in the city that is not Chinese.
     if (!cuisineWords.every((word) => matchesWord(word, restaurant.cuisine))) continue;
-    const text = `${dish.name} ${restaurant.name} ${restaurant.cuisine}`;
-    if (!words.every((word) => matchesWord(word, text))) continue;
+    if (!matchesDish(words, entry)) continue;
 
     const travel = travelMinutes(restaurant, profile);
     const match = {

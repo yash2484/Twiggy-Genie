@@ -59,6 +59,24 @@ describe("search_restaurants", () => {
     expect(plain.restaurants[0]?.dishes[0]?.name).toMatch(/^Paneer Biryani/);
   });
 
+  it("does not take a kitchen's name for the food it sells", async () => {
+    // Biryani Express 93 in Delhi sells chicken kathi rolls and no biryani.
+    const user = await newCustomer(db, { city: "Delhi" });
+    const food = await user.call("search_restaurants", { query: "chicken biryani" });
+    expect(food.total_dishes).toBe(0);
+    const kitchen = await user.call("search_restaurants", { query: "Biryani Express" });
+    expect(kitchen.restaurants.map(({ name }) => name)).toContain("Biryani Express 93");
+  });
+
+  it("finds one dish at a kitchen named in the same breath", async () => {
+    const user = await newCustomer(db, { city: "Delhi" });
+    const result = await user.call("search_restaurants", {
+      query: "kathi roll from Biryani Express 93",
+    });
+    expect(result.restaurants).toHaveLength(1);
+    for (const dish of result.restaurants[0]?.dishes ?? []) expect(dish.name).toMatch(/Kathi Roll/);
+  });
+
   it("finds nothing for a restaurant that does not exist instead of a near match", async () => {
     const user = await newCustomer(db);
     const result = await user.call("search_restaurants", { query: "Spice House 7" });
@@ -87,18 +105,12 @@ describe("search_restaurants", () => {
       counted += result.total_dishes;
       for (const count of Object.values(result.excluded)) counted += count;
     }
-    // The word can match the dish, the restaurant's name or its cuisine.
+    // The word can match the dish or its cuisine. "Biryani Express" alone does not make a match.
     const [expected] = await db
       .select({ dishes: count() })
       .from(dishes)
       .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
-      .where(
-        or(
-          like(dishes.name, "%Biryani%"),
-          like(restaurants.name, "%Biryani%"),
-          eq(restaurants.cuisine, "Biryani"),
-        ),
-      );
+      .where(or(like(dishes.name, "%Biryani%"), eq(restaurants.cuisine, "Biryani")));
     expect(counted).toBe(expected?.dishes);
   });
 

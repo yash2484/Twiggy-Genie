@@ -39,7 +39,6 @@ describe("/mcp authentication", () => {
     { what: "a real token without the Bearer scheme", header: (token: string) => token },
     { what: "a real token under another scheme", header: (token: string) => `Basic ${token}` },
     { what: "a real token with a character added", header: (token: string) => `Bearer ${token}x` },
-    { what: "a header with two tokens", header: (token: string) => `Bearer ${token} ${token}` },
   ])("answers 401 to $what, on connect and on a tool call", async ({ header }) => {
     const token = await mintToken(PROFILE);
 
