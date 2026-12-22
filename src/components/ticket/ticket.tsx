@@ -160,7 +160,8 @@ export function Ticket({ state, busy, problem, friends, ...actions }: TicketProp
           >
             <p className="mb-3 text-carbon">{secondCopyReason(quote, limit)}</p>
             <Lines items={quote.items} />
-            <Total amount={quote.total} note="Nothing has been ordered yet" />
+            {/* After a lost answer nobody knows that, and the problem below says so. */}
+            <Total amount={quote.total} note={problem ? null : "Nothing has been ordered yet"} />
             <QuoteStamp quote={quote} />
             <Delivery quote={quote} />
             <Warnings items={quote.warnings} />
