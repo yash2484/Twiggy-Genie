@@ -89,6 +89,11 @@ erDiagram
   restaurants ||--o{ dishes : serves
   carts ||--o{ cart_items : holds
   dishes ||--o{ cart_items : "is in"
+  users ||--o{ groups : hosts
+  groups ||--o{ group_members : "friends in"
+  group_members ||--o{ group_picks : wants
+  dishes ||--o{ group_picks : "is in"
+  groups ||--o| orders : "ends in"
   quotes ||--o| orders : "becomes at most one"
   conversations ||--o{ messages : contains
 
@@ -102,6 +107,11 @@ erDiagram
   carts {
     int version "goes up on every edit"
     int spend_cap_paise
+  }
+  groups {
+    text code "the secret in the link"
+    timestamp expires_at "24 hours"
+    timestamp closed_at
   }
   quotes {
     text id "the confirmation id"
@@ -126,18 +136,21 @@ erDiagram
 
 ## Guardrails, and what enforces each
 
-| Rule                                    | Enforced by                                                                         | Prompt involved |
-| --------------------------------------- | ----------------------------------------------------------------------------------- | --------------- |
-| Nothing is ordered without a yes        | `place_order` needs an unused quote. Genie's model does not have the tool at all    | No              |
-| Any edit voids an earlier yes           | The quote stores the cart version and the profile version                           | No              |
-| Above ₹2,000 needs a second yes         | The first id is used up and returns a second one. Only that one orders              | No              |
-| Diet and allergies                      | Checked on add, on preview and again on placement                                   | No              |
-| Budget                                  | An edit over the limit is refused. The user can lift it, for that cart only         | No              |
-| One tap is one order                    | Row locks, and a unique index on `orders.quote_id`                                  | No              |
-| Users cannot see each other             | Every query is scoped by the user id from the token or session                      | No              |
-| Instructions hidden in descriptions     | Stored as `untrusted_description`, and no service function selects it               | No              |
-| Genie does not make up dishes or prices | The model writes `[D0001]` and the host fills in name and price. Unknown ids vanish | Partly          |
-| When to ask and when to act             | Model decides for reversible steps, the host decides for the rest                   | Partly          |
+| Rule                                        | Enforced by                                                                          | Prompt involved |
+| ------------------------------------------- | ------------------------------------------------------------------------------------ | --------------- |
+| Nothing is ordered without a yes            | `place_order` needs an unused quote. Genie's model does not have the tool at all     | No              |
+| Any edit voids an earlier yes               | The quote stores the cart version and the profile version                            | No              |
+| Above ₹2,000 needs a second yes             | The first id is used up and returns a second one. Only that one orders               | No              |
+| Diet and allergies                          | Checked on add, on preview and again on placement                                    | No              |
+| Budget                                      | An edit over the limit is refused. The user can lift it, for that cart only          | No              |
+| One tap is one order                        | Row locks, and a unique index on `orders.quote_id`                                   | No              |
+| Users cannot see each other                 | Every query is scoped by the user id from the token or session                       | No              |
+| The host never learns a friend's food rules | A friend's dish that stops fitting has one code and one sentence, without the reason | No              |
+| A friend's pick voids the host's yes        | It takes the same lock and raises the same cart version as the host's own edit       | No              |
+| A friend's name is not an instruction       | Genie's system prompt says "a friend's" and leaves the name out                      | No              |
+| Instructions hidden in descriptions         | Stored as `untrusted_description`, and no service function selects it                | No              |
+| Genie does not make up dishes or prices     | The model writes `[D0001]` and the host fills in name and price. Unknown ids vanish  | Partly          |
+| When to ask and when to act                 | Model decides for reversible steps, the host decides for the rest                    | Partly          |
 
 ## Decisions
 
@@ -149,6 +162,7 @@ Each links to its reasons, cost and limits.
 4. [Order status is derived from a stored schedule](docs/adr/0004-order-status-is-derived-from-a-stored-schedule.md)
 5. [Restaurant text is data](docs/adr/0005-restaurant-text-is-data.md)
 6. [A yes answers only the last question Genie asked](docs/adr/0006-a-yes-answers-only-the-last-question.md)
+7. [A group order is one cart with friends' dishes on it](docs/adr/0007-group-orders.md)
 
 ## Trade-offs
 
