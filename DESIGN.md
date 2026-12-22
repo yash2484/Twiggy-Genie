@@ -4,13 +4,13 @@
 
 The kitchen order ticket. Indian restaurants run on the KOT pad: a slip with a canary first copy and a pink second copy, written through carbon paper in blue ink. Our confirmation rule already works like that, so the pad is the one expressive object in an otherwise standard food-ordering app.
 
-| Product state | The pad |
-| --- | --- |
-| Cart being edited | Canary slip, open |
-| Quote issued | The slip is stamped with the time it was quoted and when it lapses |
-| Cart edited after a quote | The stamp is struck out as void |
-| Second yes needed | The pink copy slides over the canary one |
-| Order placed | The slip becomes the delivery timeline |
+| Product state             | The pad                                                            |
+| ------------------------- | ------------------------------------------------------------------ |
+| Cart being edited         | Canary slip, open                                                  |
+| Quote issued              | The slip is stamped with the time it was quoted and when it lapses |
+| Cart edited after a quote | The stamp is struck out as void                                    |
+| Second yes needed         | The pink copy slides over the canary one                           |
+| Order placed              | The slip becomes the delivery timeline                             |
 
 Everything else is a familiar ordering app: top bar, tabs, search, filters, menu rows, bottom bar on phones. The pad never lends its texture to other surfaces.
 
