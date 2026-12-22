@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { hasToolCall, isStepCount, type LanguageModel, streamText, tool } from "ai";
+import { hasToolCall, isStepCount, type SystemModelMessage, streamText, tool } from "ai";
 import { z } from "zod";
 import type { SuggestedDish, TurnMetrics } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
@@ -23,7 +23,7 @@ import { addAllergens, findProfile } from "../identity/profiles";
 import { readReply } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
 import { DishRefs, type KnownDishes } from "./dish-refs";
-import { writeInstructions } from "./instructions";
+import { describeSituation, RULES } from "./instructions";
 import { LINES, readLanguage } from "./lines";
 import { listNotes, saveNote, usualDishes } from "./memory";
 import { refusalView, resultView } from "./model-view";
@@ -48,7 +48,15 @@ type CartEdit = ToolInput<"add_to_cart">;
 type Unasked<T> = T extends unknown ? Omit<T, "askedIn"> : never;
 type Question = Unasked<OpenQuestion>;
 
+/** The tools come before this in a request, so the cache mark covers both. */
+const CACHED_RULES: SystemModelMessage = {
+  role: "system",
+  content: RULES,
+  providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
 const MAX_STEPS = 8;
+/** A reply is three sentences. The rest is room to think, and a ceiling on what a step can cost. */
+const MAX_OUTPUT_TOKENS = 8_000;
 const MAX_CARDS = 5;
 /** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
 const ASKS_TO_CANCEL =
@@ -102,7 +110,14 @@ class Turn {
   readonly #lines: (typeof LINES)["english"];
   readonly #language: "english" | "hinglish";
   readonly #startedAt = performance.now();
-  readonly #usage = { model: null as string | null, input: 0, output: 0, calls: 0 };
+  readonly #usage = {
+    model: null as string | null,
+    input: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    calls: 0,
+  };
 
   readonly #cards = new Map<string, SuggestedDish>();
   readonly #known: KnownDishes = new Map();
@@ -130,6 +145,8 @@ class Turn {
     return {
       model: this.#usage.model,
       input_tokens: this.#usage.input,
+      cache_read_tokens: this.#usage.cacheRead,
+      cache_write_tokens: this.#usage.cacheWrite,
       output_tokens: this.#usage.output,
       tool_calls: this.#usage.calls,
       ms: Math.round(performance.now() - this.#startedAt),
@@ -273,7 +290,7 @@ class Turn {
     const shown = this.#recallShownDishes();
     for (const dish of usual) this.#known.set(dish.dishId, { name: dish.name, price: dish.price });
 
-    const instructions = writeInstructions({
+    const situation = describeSituation({
       now: now(),
       weather: (await this.deps.weatherIn?.(profile.city)) ?? null,
       profile,
@@ -290,7 +307,7 @@ class Turn {
     let answered = false;
     for (const candidate of models) {
       try {
-        await this.#generate(candidate, instructions, messages);
+        await this.#generate(candidate, situation, messages);
         answered = true;
         break;
       } catch (error) {
@@ -325,8 +342,8 @@ class Turn {
   }
 
   async #generate(
-    { id, model }: { id: string; model: LanguageModel },
-    instructions: string,
+    { id, model, options }: GenieModel,
+    situation: string,
     messages: { role: "user" | "assistant"; content: string }[],
   ): Promise<void> {
     this.#usage.model = id;
@@ -335,8 +352,10 @@ class Turn {
     let failure: unknown = null;
     const result = streamText({
       model,
-      instructions,
+      instructions: [CACHED_RULES, { role: "system", content: situation }],
       messages,
+      providerOptions: options,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       tools: this.#tools(),
       stopWhen: [isStepCount(MAX_STEPS), hasToolCall("ask_user"), hasToolCall("offer_order")],
       // The last step has to be words, or the user would get silence.
@@ -356,8 +375,14 @@ class Turn {
         this.reply.text(refs.end(), "");
         this.reply.endText();
       } else if (part.type === "finish-step") {
-        this.#usage.input += part.usage.inputTokens ?? 0;
-        this.#usage.output += part.usage.outputTokens ?? 0;
+        const { inputTokens, inputTokenDetails, outputTokens } = part.usage;
+        this.#usage.input += inputTokens ?? 0;
+        this.#usage.cacheRead += inputTokenDetails.cacheReadTokens ?? 0;
+        this.#usage.cacheWrite += inputTokenDetails.cacheWriteTokens ?? 0;
+        this.#usage.output += outputTokens ?? 0;
+        if (part.finishReason === "content-filter") {
+          failure = new Error("The model declined to answer");
+        }
       } else if (part.type === "error") {
         failure = part.error;
       } else if (part.type === "abort") {

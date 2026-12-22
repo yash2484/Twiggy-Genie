@@ -352,6 +352,18 @@ describe("limits only the user can lift", () => {
 });
 
 describe("what the model gets", () => {
+  it("starts with rules that never change, so they can be cached, then the situation", async () => {
+    const chat = chatWith(await newCustomer(db, { budget: 400 }));
+    const first = await chat.send("hi", [{ say: "Hello." }]);
+    const second = await chat.send("something sweet", [{ say: "Sure." }]);
+    const system = (reply: typeof first) =>
+      reply.prompts[0]?.prompt.filter(({ role }) => role === "system") ?? [];
+    expect(system(first)).toHaveLength(2);
+    expect(system(second)[0]).toEqual(system(first)[0]);
+    expect(JSON.stringify(system(first)[0])).not.toContain("₹400");
+    expect(JSON.stringify(system(first)[1])).toContain("₹400");
+  });
+
   it("never includes a way to spend money, or a confirmation id", async () => {
     const customer = await newCustomer(db);
     const dish = await dishFor(customer, { max_price: 400 });

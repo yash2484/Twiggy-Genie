@@ -23,7 +23,10 @@ export type TicketUpdate =
 
 export interface TurnMetrics {
   model: string | null;
+  /** All input, including what came from the cache or was written to it. */
   input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
   output_tokens: number;
   tool_calls: number;
   ms: number;

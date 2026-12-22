@@ -69,7 +69,7 @@ export const LINES: Record<Language, Lines> = {
     askReplaceCart: (from, to) =>
       `Your ticket has dishes from ${from}, and one order covers one restaurant. Shall I empty it and start again at ${to}?`,
     offline:
-      "I can't think straight right now, so I won't guess. Explore and your ticket still work, and you can order from there.",
+      "I'm offline right now, so I can't look anything up. Explore and your ticket still work, and you can order from there.",
     limit:
       "You have used up today's messages with me. Explore and your ticket still work, and you can order from there.",
     lost: "I got lost on that one. Could you say it another way?",
@@ -98,7 +98,7 @@ export const LINES: Record<Language, Lines> = {
     askReplaceCart: (from, to) =>
       `Aapke ticket mein ${from} ka khana hai, aur ek order ek hi restaurant se hota hai. Use hata kar ${to} se naya ticket shuru karoon?`,
     offline:
-      "Abhi main theek se soch nahi pa raha, isliye andaza nahi lagaunga. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
+      "Abhi main offline hoon, isliye kuch dhoondh nahi paunga. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     limit:
       "Aaj ke messages khatam ho gaye. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     lost: "Yeh samajh nahi aaya. Thoda alag tareeke se bataiye?",
