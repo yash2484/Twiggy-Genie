@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
+import { LOCALITIES } from "@/domain/localities";
 import { accessTokens } from "@/server/db/schema";
 import { profileInputSchema, requireProfile, saveProfile } from "@/server/identity/profiles";
 import { issueToken, revokeToken, verifyToken } from "@/server/identity/tokens";
@@ -40,6 +41,22 @@ describe("eval users", () => {
     expect(profileInputSchema.safeParse({ diet: "veg", city: "Pune", budget: -5 }).success).toBe(
       false,
     );
+  });
+
+  it("rejects a delivery point that is not in the city the profile names", () => {
+    const at = (location: { lat: number; lng: number }) =>
+      profileInputSchema.safeParse({ diet: "veg", city: "Pune", address: "1", location });
+    expect(at({ lat: 28.6139, lng: 77.209 }).success).toBe(false);
+    expect(at({ lat: 0, lng: 0 }).success).toBe(false);
+    expect(at({ lat: 18.5362, lng: 73.8939 }).success).toBe(true);
+  });
+
+  it("accepts every neighbourhood the profile form offers", () => {
+    for (const [city, places] of Object.entries(LOCALITIES)) {
+      for (const location of Object.values(places)) {
+        expect(profileInputSchema.safeParse({ diet: "veg", city, location }).success).toBe(true);
+      }
+    }
   });
 });
 

@@ -4,6 +4,7 @@ import { CommerceError } from "@/contract/errors";
 import { parseAllergens } from "@/domain/allergens";
 import { CITIES, CITY_CENTRES, parseCity } from "@/domain/cities";
 import { DIETS, parseDiet } from "@/domain/diet";
+import { distanceKm } from "@/domain/eta";
 import { paiseToRupees, rupeesToPaise } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
 import { profiles } from "../db/schema";
@@ -32,6 +33,9 @@ const budgetInput = z
   .nullish()
   .transform((rupees) => (rupees == null ? null : rupeesToPaise(rupees)));
 
+/** Generous for all six metro areas. Beyond it, travel times stop meaning anything. */
+const CITY_RADIUS_KM = 50;
+
 export const profileInputSchema = z
   .object({
     diet: dietInput,
@@ -44,9 +48,18 @@ export const profileInputSchema = z
       .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
       .nullish(),
   })
-  .transform((input) => {
+  .transform((input, ctx) => {
+    const centre = CITY_CENTRES[input.city];
+    const point = input.location ?? centre;
+    if (distanceKm(point, centre) > CITY_RADIUS_KM) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["location"],
+        message: `That point is not in ${input.city}. Pick one within ${CITY_RADIUS_KM} km of the city centre.`,
+      });
+      return z.NEVER;
+    }
     const allergens = parseAllergens(input.allergens ?? []);
-    const point = input.location ?? CITY_CENTRES[input.city];
     return {
       diet: input.diet,
       allergens: allergens.enforced,
