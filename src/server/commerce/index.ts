@@ -7,6 +7,7 @@ import { getMenu } from "./menu";
 import { cancelOrder, trackOrder } from "./orders";
 import { searchRestaurants } from "./search";
 
+export { cartVersion } from "./cart";
 export type { CommerceContext } from "./context";
 export { listOrders } from "./orders";
 

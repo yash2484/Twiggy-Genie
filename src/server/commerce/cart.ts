@@ -61,6 +61,11 @@ export async function loadCart(
   };
 }
 
+/** Changes with every edit, so it tells whether a cart is still the one a question was about. */
+export async function cartVersion(db: DbExecutor, userId: string): Promise<number> {
+  return (await loadCart(db, userId)).version;
+}
+
 export function lineTotalPaise({ dish, quantity }: CartLine): number {
   return dish.pricePaise * quantity;
 }

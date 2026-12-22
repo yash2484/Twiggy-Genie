@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, notInArray } from "drizzle-orm";
 import { paiseToRupees } from "@/domain/money";
 import type { Db } from "../db/client";
 import { memories, orders, restaurants } from "../db/schema";
@@ -60,8 +60,18 @@ export function listNotes(db: Db, userId: string) {
     .limit(MAX_NOTES);
 }
 
+/** Forgets the oldest notes past the limit, so the list a user can see is all that is kept. */
 export async function saveNote(db: Db, userId: string, note: string): Promise<void> {
   await db.insert(memories).values({ userId, note }).onConflictDoNothing();
+  const newest = db
+    .select({ id: memories.id })
+    .from(memories)
+    .where(eq(memories.userId, userId))
+    .orderBy(desc(memories.createdAt))
+    .limit(MAX_NOTES);
+  await db
+    .delete(memories)
+    .where(and(eq(memories.userId, userId), notInArray(memories.id, newest)));
 }
 
 export async function forgetNote(db: Db, userId: string, noteId: string): Promise<boolean> {

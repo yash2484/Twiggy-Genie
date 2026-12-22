@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { ChatRequest, GenieMessage } from "@/contract/chat";
 import type { Db } from "../db/client";
 import { conversations, messages, type OpenQuestion } from "../db/schema";
@@ -11,6 +11,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface OpenTurn {
   userId: string;
   conversationId: string;
+  messageId: string;
   text: string;
   /** The question this message may answer, or null. Already closed in the database. */
   question: OpenQuestion | null;
@@ -67,6 +68,7 @@ export async function openTurn(db: Db, userId: string, request: ChatRequest): Pr
     return {
       userId,
       conversationId,
+      messageId: request.message.id,
       text,
       question: open && open.askedIn === request.reply_to ? open : null,
       history: recent
@@ -122,23 +124,37 @@ export async function latestConversation(
   return { id: conversation.id, messages: rows.reverse() };
 }
 
-/** Counts today's messages. This caps the model bill, so it runs only before a model call. */
-export async function withinDailyLimits(
+/** Any number does. It only has to be the same for everyone who takes this lock. */
+const MODEL_TURN_LOCK = 4_242_001;
+
+/**
+ * Caps the model bill. Counts only messages a model answered, so neither a plain yes nor a message
+ * that was already refused uses up anyone's share. Returns false when the day's limit is reached.
+ */
+export async function reserveModelTurn(
   db: Db,
-  userId: string,
+  turn: OpenTurn,
   limits: { user: number; total: number },
   now: Date,
 ): Promise<boolean> {
-  const today = and(
-    eq(messages.role, "user"),
-    gt(messages.createdAt, new Date(now.getTime() - DAY_MS)),
-  );
-  const [mine] = await db
-    .select({ n: count() })
-    .from(messages)
-    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
-    .where(and(today, eq(conversations.userId, userId)));
-  if ((mine?.n ?? 0) > limits.user) return false;
-  const [all] = await db.select({ n: count() }).from(messages).where(today);
-  return (all?.n ?? 0) <= limits.total;
+  return db.transaction(async (tx) => {
+    // One at a time, so a burst of messages cannot all see the last free place.
+    await tx.execute(sql`select pg_advisory_xact_lock(${MODEL_TURN_LOCK})`);
+    const [used] = await tx
+      .select({
+        total: sql<number>`count(*)::int`,
+        mine: sql<number>`(count(*) filter (where ${conversations.userId} = ${turn.userId}))::int`,
+      })
+      .from(messages)
+      .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+      .where(and(messages.askedModel, gt(messages.createdAt, new Date(now.getTime() - DAY_MS))));
+    if (!used || used.mine >= limits.user || used.total >= limits.total) return false;
+    await tx
+      .update(messages)
+      .set({ askedModel: true })
+      .where(
+        and(eq(messages.conversationId, turn.conversationId), eq(messages.id, turn.messageId)),
+      );
+    return true;
+  });
 }

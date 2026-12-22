@@ -7,11 +7,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
 import type { ToolInput } from "@/contract/tools";
+import { listNotes, saveNote } from "@/server/agent/memory";
 import type { GenieChunk } from "@/server/agent/reply-writer";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import type { Toolbox } from "@/server/agent/toolbox";
-import { takeTurn } from "@/server/agent/turn";
-import { orders, quotes } from "@/server/db/schema";
+import { asksToCancel, takeTurn } from "@/server/agent/turn";
+import { conversations, memories, messages, orders, quotes } from "@/server/db/schema";
 import { findProfile } from "@/server/identity/profiles";
 import { type Customer, newCustomer, seedCatalogue } from "./support/commerce";
 import { createTestDb } from "./support/db";
@@ -300,6 +301,36 @@ describe("limits only the user can lift", () => {
     expect((await customer.call("view_cart", {})).items[0]?.dish_id).toBe(here);
   });
 
+  it("does not empty a ticket that changed after the question", async () => {
+    const customer = await newCustomer(db);
+    const { restaurants } = await customer.call("search_restaurants", { max_price: 400 });
+    const [here, there] = restaurants.map((restaurant) => restaurant.dishes[0]?.dish_id ?? "");
+    const chat = chatWith(customer);
+    await customer.call("add_to_cart", { dish_id: here ?? "" });
+    await chat.send("that other one", [add(there ?? ""), { say: "From another kitchen." }]);
+
+    // From the menu page, while Genie's question is on screen.
+    await customer.call("add_to_cart", { dish_id: here ?? "", quantity: 4 });
+    const reply = await chat.send("yes");
+    expect(reply.says).toMatch(/Shall I empty it and start again/);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([
+      { dish_id: here, quantity: 5 },
+    ]);
+    // This yes is about the ticket as it is now.
+    await chat.send("yes");
+    expect((await customer.call("view_cart", {})).items).toMatchObject([{ dish_id: there }]);
+  });
+
+  it("asks again about the budget when the ticket grew after the question", async () => {
+    const customer = await newCustomer(db, { budget: 400 });
+    const chat = chatWith(customer);
+    await chat.send("two dosas", [add("D0001", { quantity: 2 }), { say: "Over your limit." }]);
+    await customer.call("add_to_cart", { dish_id: "D0001" });
+    const reply = await chat.send("yes");
+    expect(reply.says).toMatch(/Add it anyway\?/);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([{ quantity: 1 }]);
+  });
+
   it("drops the question when the model finds something that fits", async () => {
     const customer = await newCustomer(db, { budget: 300 });
     const rich = await newCustomer(db);
@@ -350,6 +381,18 @@ describe("what the model gets", () => {
     expect(await tools("order cancel kar do")).toContain("cancel_order");
   });
 
+  it.each([
+    ["please cancel it", true],
+    ["why can't I cancel my order?", true],
+    ["don't cancel the dosa order, cancel the biryani one", true],
+    ["nahi chahiye, cancel kar do", true],
+    ["please don't cancel my order", false],
+    ["Do not cancel it", false],
+    ["never cancel that", false],
+    ["cancel mat karo", false],
+    ["order cancel nahi karna", false],
+  ])("reads %j as asking to cancel: %s", (text, asks) => expect(asksToCancel(text)).toBe(asks));
+
   it("allows one clarifying question in a row", async () => {
     const chat = chatWith(await newCustomer(db));
     const first = await chat.send("I'm hungry", [
@@ -377,6 +420,28 @@ describe("an allergy mentioned in chat", () => {
     ]);
     expect(reply.steps[0]).toMatchObject({ tool: "add_allergy", status: "done" });
     expect((await findProfile(db, customer.userId))?.allergens).toContain("peanut");
+  });
+
+  it("survives being mentioned in two chats at once", async () => {
+    const customer = await newCustomer(db);
+    const mention = (allergen: string) =>
+      chatWith(customer).send(`I am allergic to ${allergen}`, [
+        { call: ["add_allergy", { allergens: [allergen] }] },
+        { say: "Noted." },
+      ]);
+    await Promise.all([mention("peanut"), mention("soy"), mention("egg")]);
+    expect((await findProfile(db, customer.userId))?.allergens).toEqual(["egg", "peanut", "soy"]);
+  });
+});
+
+describe("notes about taste", () => {
+  it("are never kept out of the user's sight", async () => {
+    const customer = await newCustomer(db);
+    for (let n = 1; n <= 23; n += 1) await saveNote(db, customer.userId, `likes dish ${n}`);
+    const visible = await listNotes(db, customer.userId);
+    const kept = await db.select().from(memories).where(eq(memories.userId, customer.userId));
+    expect(kept).toHaveLength(visible.length);
+    expect(visible[0]?.note).toBe("likes dish 23");
   });
 });
 
@@ -413,6 +478,46 @@ describe("when the model lets us down", () => {
     expect(reply.chunks).toContainEqual(
       expect.objectContaining({ type: "data-offline", data: { reason: "limit" } }),
     );
+  });
+});
+
+describe("the daily limits", () => {
+  const modelMessages = async (customer: Customer) => {
+    const rows = await db
+      .select({ asked: messages.askedModel })
+      .from(messages)
+      .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+      .where(eq(conversations.userId, customer.userId));
+    return rows.filter(({ asked }) => asked).length;
+  };
+
+  it("do not count refused messages, so one person cannot use up everyone's share", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const limits = { user: 2, total: 1_000_000 };
+    for (let n = 0; n < 2; n += 1) await chat.send("hi", [{ say: "Hello." }], { limits });
+    for (let n = 0; n < 5; n += 1) await chat.send("hi", [], { limits });
+    expect(await modelMessages(customer)).toBe(2);
+  });
+
+  it("do not count a plain yes, because no model reads it", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
+    await chat.send("yes");
+    expect(await modelMessages(customer)).toBe(1);
+  });
+
+  it("hold when messages arrive together", async () => {
+    const customer = await newCustomer(db);
+    const limits = { user: 3, total: 1_000_000 };
+    await Promise.all(
+      Array.from({ length: 8 }, () =>
+        chatWith(customer).send("hi", [{ say: "Hello." }], { limits }),
+      ),
+    );
+    expect(await modelMessages(customer)).toBe(3);
   });
 });
 
