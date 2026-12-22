@@ -155,14 +155,14 @@ The dataset gives restaurant coordinates, but eval token profiles provide only a
 
 `ETA = prep_minutes + ceil(haversine_distance_km / assumed_speed_km_h * 60)`
 
-At 25 km/h from a Bengaluru city-center reference, intent #1 has six qualifying dishes before selecting a restaurant. The count changes with the assumed speed:
+At 25 km/h from a Bengaluru city-center reference, intent #1 has 11 qualifying dishes if "spicy" means level 3 or more, which is what the tool contract says. Raising the bar to level 4 leaves six. The count also moves with the assumed speed:
 
-| Assumed travel speed | Qualifying dishes within 30 minutes |
-| -------------------: | ----------------------------------: |
-|              15 km/h |                                   2 |
-|              20 km/h |                                   4 |
-|              25 km/h |                                   6 |
-|              30 km/h |                                   7 |
+| Assumed travel speed | Within 30 minutes, spice 3+ | Within 30 minutes, spice 4+ |
+| -------------------: | --------------------------: | --------------------------: |
+|              15 km/h |                           3 |                           2 |
+|              20 km/h |                           8 |                           4 |
+|              25 km/h |                          11 |                           6 |
+|              30 km/h |                          18 |                           7 |
 
 The speed, city-center coordinates and rounding rule must live in configuration and appear in the README. A real user profile should store coordinates from an address so we do not present city-center estimates as exact delivery promises.
 
