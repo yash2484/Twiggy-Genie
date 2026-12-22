@@ -1,4 +1,4 @@
-import type { ToolArgs, ToolName, ToolOutput } from "@/contract/tools";
+import { type ToolArgs, type ToolName, type ToolOutput, toolContract } from "@/contract/tools";
 import { viewCart } from "./cart";
 import { addToCart } from "./cart-edit";
 import { placeOrder, previewOrder } from "./checkout";
@@ -26,3 +26,12 @@ export const commerce: {
   track_order: trackOrder,
   cancel_order: cancelOrder,
 };
+
+/** Parses raw input with the tool's own schema first, so MCP and REST accept the same things. */
+export function callTool<T extends ToolName>(
+  name: T,
+  ctx: CommerceContext,
+  input: unknown,
+): Promise<ToolOutput<T>> {
+  return commerce[name](ctx, toolContract[name].input.parse(input) as ToolArgs<T>);
+}
