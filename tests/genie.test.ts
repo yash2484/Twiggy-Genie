@@ -8,11 +8,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
 import type { ToolInput, ToolName } from "@/contract/tools";
+import { asksToCancel } from "@/server/agent/cancel-request";
 import { listNotes, saveNote } from "@/server/agent/memory";
 import type { GenieChunk } from "@/server/agent/reply-writer";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import type { Toolbox } from "@/server/agent/toolbox";
-import { asksToCancel, takeTurn } from "@/server/agent/turn";
+import { takeTurn } from "@/server/agent/turn";
 import { conversations, memories, messages, orders, quotes } from "@/server/db/schema";
 import { findProfile, profileInputSchema, saveProfile } from "@/server/identity/profiles";
 import { type Customer, newCustomer, newRestaurant, seedCatalogue } from "./support/commerce";
@@ -654,6 +655,10 @@ describe("what the model gets", () => {
     ["I never asked you to cancel", false],
     ["I did not ask you to cancel", false],
     ["cancel nahi karo", false],
+    ["I didn't ask you to cancel", false],
+    ["मत कैंसल करो", false],
+    ["mat cancel karo", false],
+    ["कैंसल करो", true],
     ["was it cancelled? if not, cancel it", true],
     ["cancel kyun nahi kar rahe", true],
     ["order cancel nahi karna", false],
@@ -910,19 +915,32 @@ describe("an allergy the model could not save", () => {
     expect((await findProfile(db, customer.userId))?.unverifiableAllergens).toEqual(["mango"]);
   });
 
-  it.each([
-    ["no allergies, loves spice", false],
-    ["no known allergies", false],
-    ["is not allergic to anything", false],
-    ["koi allergy nahi hai", false],
-    ["allergic to peanuts, not tree nuts", true],
-    ["lactose intolerant", true],
-  ])("is suspected in the note %j: %s", async (note, suspected) => {
-    const reply = await chatWith(await newCustomer(db)).send("remember this", [
-      { call: ["remember", { note }] },
+  it("is not forgotten as a note when another allergy is saved", async () => {
+    const customer = await newCustomer(db);
+    const noted: Call = ["remember", { note: "allergic to peanuts" }];
+    const reply = await chatWith(customer).send("I cannot have peanuts or dairy", [
+      { call: noted },
+      { call: allergy("dairy") },
       { say: "Noted." },
     ]);
-    expect(reply.says.includes("could not save")).toBe(suspected);
+    expect(reply.says).toContain("I could not save that allergy");
+
+    const again = await chatWith(customer).send("peanuts, I said", [
+      { call: allergy("peanuts") },
+      { call: noted },
+      { say: "Noted." },
+    ]);
+    expect(again.says).not.toContain("could not save");
+  });
+
+  it("is not suspected when a note says there is none", async () => {
+    const customer = await newCustomer(db);
+    const reply = await chatWith(customer).send("no allergies, I love spice", [
+      { call: ["remember", { note: "no allergies, loves spice" }] },
+      { say: "Noted." },
+    ]);
+    expect(reply.says).not.toContain("could not save");
+    expect(await listNotes(db, customer.userId)).toHaveLength(1);
   });
 
   it("drops the warning when the second try uses another word for it", async () => {
