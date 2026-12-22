@@ -5,9 +5,15 @@ const unlessEmpty = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);
 const optional = <T extends z.ZodType>(schema: T) => unlessEmpty(schema.optional());
 
+/** Vercel tells the app its public domain, so only another host has to set APP_URL. */
+function ownAddress(): string {
+  const domain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return domain ? `https://${domain}` : "http://localhost:3000";
+}
+
 const schema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  APP_URL: z.url().default("http://localhost:3000"),
+  APP_URL: unlessEmpty(z.url().default(ownAddress)),
   BETTER_AUTH_SECRET: optional(z.string().min(32)),
   GENIE_BASE_URL: optional(z.url()),
   GENIE_API_KEY: optional(z.string()),
