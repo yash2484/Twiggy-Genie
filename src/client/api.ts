@@ -73,4 +73,18 @@ export const api = {
   orders: () => request<{ orders: Order[] }>("/api/orders"),
   order: (orderId: string) => request<Order>(`/api/orders/${orderId}`),
   cancelOrder: (orderId: string) => request<Order>(`/api/orders/${orderId}/cancel`, {}),
+  tokens: () => request<{ tokens: TokenInfo[] }>("/api/tokens"),
+  createToken: (label: string) =>
+    request<{ id: string; token: string; expires_at: string }>("/api/tokens", { label }),
+  revokeToken: (id: string) => request<null>(`/api/tokens/${id}`, undefined, "DELETE"),
+  notes: () => request<{ notes: { id: string; note: string }[] }>("/api/notes"),
+  forgetNote: (id: string) => request<null>(`/api/notes/${id}`, undefined, "DELETE"),
 };
+
+/** A personal token as the list shows it. The secret itself is only ever shown once. */
+export interface TokenInfo {
+  id: string;
+  label: string | null;
+  created_at: string;
+  expires_at: string;
+}

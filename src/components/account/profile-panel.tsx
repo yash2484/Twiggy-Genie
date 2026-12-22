@@ -5,6 +5,7 @@ import { authClient } from "@/client/auth-client";
 import { useProfile } from "@/client/profile-context";
 import { Button } from "../ui/button";
 import { ProfileForm } from "./profile-form";
+import { TasteNotes } from "./taste-notes";
 
 export function ProfilePanel() {
   const router = useRouter();
@@ -24,6 +25,7 @@ export function ProfilePanel() {
         any quote you have open.
       </p>
       <ProfileForm initial={profile} submitLabel="Save changes" />
+      <TasteNotes />
       <div className="mt-12 max-w-xl border-line border-t pt-6">
         <Button variant="secondary" onClick={signOut}>
           Sign out

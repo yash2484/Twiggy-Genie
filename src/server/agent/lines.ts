@@ -1,0 +1,105 @@
+import type { Quote } from "@/contract/tools";
+import { formatRupees, rupeesToPaise } from "@/domain/money";
+
+/**
+ * Sentences the host says itself. Anything about money, consent or whether an order exists is
+ * written here from the server's answer, never by the model.
+ */
+export type Language = "english" | "hinglish";
+
+const HINGLISH =
+  /(?<!\p{L})(hai|hain|hoon|kuch|kuchh|mujhe|mujhko|chahiye|chaiye|karo|kardo|kar|do|bhej|khana|khaana|teekha|tikha|nahi|nahin|haan|aur|ka|ki|ke|kya|kaha|kahan|wala|wali|bhookh|bhook|sasta|jaldi|mera|meri|yaar|accha|acha|abhi|mangwa|manga|dikhao|batao|thoda|zyada)(?!\p{L})/giu;
+/** Words above that are also English. Alone they prove nothing. */
+const ALSO_ENGLISH = new Set(["do", "ha", "ka", "ki", "ke", "kar"]);
+
+/** Newest message first. A bare "ok" says nothing, so the last telling message decides. */
+export function readLanguage(newestFirst: string[]): Language {
+  for (const text of newestFirst) {
+    if (/\p{Script=Devanagari}/u.test(text)) return "hinglish";
+    const hits = [...text.matchAll(HINGLISH)].map(([word]) => word.toLowerCase());
+    if (hits.some((word) => !ALSO_ENGLISH.has(word))) return "hinglish";
+    if (text.trim().split(/\s+/).length >= 3) return "english";
+  }
+  return "english";
+}
+
+const money = (rupees: number) => formatRupees(rupeesToPaise(rupees));
+
+const items = (quote: Pick<Quote, "items">) =>
+  quote.items.map((item) => `${item.quantity} × ${item.name}`).join(", ");
+
+type Lines = {
+  askToPlace: (quote: Quote) => string;
+  askAgain: (quote: Quote) => string;
+  placed: (order: { total: number; restaurant_name: string; eta_minutes: number }) => string;
+  notPlaced: string;
+  quoteChanged: string;
+  placeUnknown: string;
+  leftOut: string;
+  keptCart: string;
+  askOverBudget: string;
+  askReplaceCart: string;
+  offline: string;
+  limit: string;
+  lost: string;
+  broke: string;
+  yes: { place: string; overBudget: string; replaceCart: string };
+  no: string;
+};
+
+export const LINES: Record<Language, Lines> = {
+  english: {
+    askToPlace: (quote) =>
+      `${items(quote)} from ${quote.restaurant.name}: ${money(quote.total)}, about ${quote.eta_minutes} min. Shall I place the order?`,
+    askAgain: (quote) =>
+      quote.reconfirm_reasons.includes("OVER_BUDGET")
+        ? `Nothing is ordered yet. ${money(quote.total)} is over your limit, so I need a second yes. Place it?`
+        : `Nothing is ordered yet. ${money(quote.total)} is above ₹2,000, so I need a second yes. Place it?`,
+    placed: (order) =>
+      `Ordered. ${money(order.total)} from ${order.restaurant_name}, about ${order.eta_minutes} min. You can cancel until the kitchen starts cooking.`,
+    notPlaced:
+      "Okay, I have not ordered anything. Your ticket is still here if you want to change it.",
+    quoteChanged: "I did not order, because that quote no longer holds. Here is a fresh one.",
+    placeUnknown:
+      "I lost the connection and cannot tell whether that went through. Check Orders before trying again.",
+    leftOut: "Okay, I left it out. Your ticket has not changed.",
+    keptCart: "Okay, I kept your ticket as it was.",
+    askOverBudget: "Add it anyway?",
+    askReplaceCart: "Start a new ticket with this instead?",
+    offline:
+      "I can't think straight right now, so I won't guess. Explore and your ticket still work, and you can order from there.",
+    limit:
+      "You have used up today's messages with me. Explore and your ticket still work, and you can order from there.",
+    lost: "I got lost on that one. Could you say it another way?",
+    broke: "Something broke on my side. Your ticket is safe. Please try that again.",
+    yes: { place: "Yes, place it", overBudget: "Yes, go ahead", replaceCart: "Yes, go ahead" },
+    no: "No thanks",
+  },
+  hinglish: {
+    askToPlace: (quote) =>
+      `${quote.restaurant.name} se ${items(quote)}: ${money(quote.total)}, lagbhag ${quote.eta_minutes} min. Order kar doon?`,
+    askAgain: (quote) =>
+      quote.reconfirm_reasons.includes("OVER_BUDGET")
+        ? `Abhi order nahi hua. ${money(quote.total)} aapki limit se zyada hai, isliye ek baar aur haan chahiye. Order kar doon?`
+        : `Abhi order nahi hua. ${money(quote.total)}, ₹2,000 se zyada hai, isliye ek baar aur haan chahiye. Order kar doon?`,
+    placed: (order) =>
+      `Order ho gaya. ${order.restaurant_name} se ${money(order.total)}, lagbhag ${order.eta_minutes} min. Kitchen shuru hone tak cancel kar sakte hain.`,
+    notPlaced:
+      "Theek hai, kuch order nahi kiya. Aapka ticket yahin hai, jo badalna ho bata dijiye.",
+    quoteChanged: "Maine order nahi kiya, kyunki woh quote ab valid nahi hai. Yeh naya quote hai.",
+    placeUnknown:
+      "Connection toot gaya aur pata nahi order hua ya nahi. Dobara try karne se pehle Orders check kar lijiye.",
+    leftOut: "Theek hai, nahi daala. Ticket waisa hi hai.",
+    keptCart: "Theek hai, purana ticket waisa hi rakha hai.",
+    askOverBudget: "Phir bhi add kar doon?",
+    askReplaceCart: "Iske saath naya ticket shuru karoon?",
+    offline:
+      "Abhi main theek se soch nahi pa raha, isliye andaza nahi lagaunga. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
+    limit:
+      "Aaj ke messages khatam ho gaye. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
+    lost: "Yeh samajh nahi aaya. Thoda alag tareeke se bataiye?",
+    broke: "Meri taraf kuch toot gaya. Ticket safe hai. Ek baar phir try kijiye.",
+    yes: { place: "Haan, order kar do", overBudget: "Haan, kar do", replaceCart: "Haan, kar do" },
+    no: "Nahi",
+  },
+};

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   check,
   doublePrecision,
@@ -15,6 +16,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { GenieMessage } from "@/contract/chat";
+import type { ToolInput } from "@/contract/tools";
 import type { Allergen } from "@/domain/allergens";
 import { CITIES } from "@/domain/cities";
 import { DIETS, VEG_TYPES, type VegType } from "@/domain/diet";
@@ -320,4 +323,68 @@ export const orders = pgTable(
       sql`${t.placedAt} <= ${t.acceptedAt} and ${t.acceptedAt} <= ${t.preparingAt} and ${t.preparingAt} <= ${t.outForDeliveryAt} and ${t.outForDeliveryAt} <= ${t.deliveredAt}`,
     ),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Genie
+// ---------------------------------------------------------------------------
+
+/**
+ * The one thing a plain "yes" would agree to right now. Only the host writes it, always together
+ * with the message that asked it, and every turn clears it unless the host asks again.
+ */
+export type OpenQuestion = { askedIn: string } & (
+  | { kind: "place_order"; confirmationId: string }
+  | { kind: "over_budget" | "replace_cart"; edit: ToolInput<"add_to_cart"> }
+  /** Genie asked something only the model can use the answer to. */
+  | { kind: "clarify" }
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    openQuestion: jsonb("open_question").$type<OpenQuestion>(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    updatedAt: instant("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("conversations_user_updated_idx").on(t.userId, t.updatedAt.desc())],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    seq: bigserial("seq", { mode: "number" }).primaryKey(),
+    id: text("id").notNull(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    /** What the browser renders. */
+    parts: jsonb("parts").$type<GenieMessage["parts"]>().notNull(),
+    /** What the model is shown on later turns. Dish ids stay in it. Confirmation ids never do. */
+    modelText: text("model_text").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("messages_conversation_id_unique").on(t.conversationId, t.id),
+    index("messages_created_at_idx").on(t.createdAt),
+  ],
+);
+
+/** Tastes the user told Genie about, in their words. They steer choices and never loosen a rule. */
+export const memories = pgTable(
+  "memories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    note: text("note").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("memories_user_note_unique").on(t.userId, t.note)],
 );

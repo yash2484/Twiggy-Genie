@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommerceError, type ErrorCode } from "@/contract/errors";
+import { ConversationError } from "../agent/store";
 import { CrossOriginError, UnauthenticatedError } from "./session";
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -19,6 +20,9 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof CommerceError) {
     // 409: the request was understood, but the current state or the user's profile refuses it.
     return Response.json({ error: error.toJSON() }, { status: STATUS[error.code] ?? 409 });
+  }
+  if (error instanceof ConversationError) {
+    return plainError(error.code === "DUPLICATE_MESSAGE" ? 409 : 404, error.code, error);
   }
   if (error instanceof UnauthenticatedError) return plainError(401, "UNAUTHENTICATED", error);
   if (error instanceof CrossOriginError) return plainError(403, "CROSS_ORIGIN", error);

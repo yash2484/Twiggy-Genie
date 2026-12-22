@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Dock } from "./dock";
 import { LogoMark } from "./logo";
 import { BottomNav, TopNav } from "./nav";
 import { type ProfileFacts, ProfileSummary } from "./profile-summary";
@@ -38,10 +39,10 @@ export function AppShell({ profile, children }: { profile: ProfileFacts; childre
         </main>
         <TicketColumn />
       </div>
-      <div className="sticky bottom-0 z-20">
+      <Dock>
         <TicketStrip />
         <BottomNav />
-      </div>
+      </Dock>
     </div>
   );
 }
