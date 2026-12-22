@@ -23,6 +23,7 @@ import {
   type ToolOutput,
   toolContract,
 } from "@/contract/tools";
+import { parseAllergens } from "@/domain/allergens";
 import { cartVersion } from "../commerce";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
@@ -69,9 +70,9 @@ const MAX_CARDS = 5;
 /** Cancelling cannot be undone, so the model gets the tool only when the user's words ask for it. */
 const ASKS_TO_CANCEL =
   /(?<!\p{L})(cancel\p{L}*|cancle|call (it|that) off|stop (the|my) order|radd|रद्द|कैंसल|कैंसिल)(?!\p{L})/iu;
-/** "Don't cancel it", "don't want it cancelled" and "cancel mat karo" ask for the opposite. */
+/** "Don't cancel it" and "cancel mat karo" ask for the opposite. "Did you cancel it?" only asks. */
 const ASKS_NOT_TO_CANCEL =
-  /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( \p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
+  /(?<!\p{L})((do|wo|would|should)n['’]?t|never(?! mind)|not|no need)(( (ever|even|dare|you|to|want|need|wish))* cancel| (want|need)( \p{L}+){0,3} cancell?ed)\p{L}*|did \p{L}+( \p{L}+)? cancel\p{L}*|(cancel\p{L}*|radd|रद्द|कैंसल|कैंसिल)( (?!ky|क्य)\p{L}+)? (mat|nahi|nahin|मत|नहीं)(?!\p{L})/giu;
 
 /** "Won't you cancel it?" is a request, whatever its first word looks like. */
 const ASKS_NICELY =
@@ -93,6 +94,7 @@ const modelCartEdit = toolContract.add_to_cart.input.omit({
   allow_over_budget: true,
 });
 
+const ALLERGY_STEP = { tool: "add_allergy", label: "Updated your allergies" } as const;
 /** What the model hears when a tool breaks, as opposed to being refused. */
 const TOOL_BROKE =
   "That failed on our side, and it may not have happened. Do not say that it was done.";
@@ -148,8 +150,10 @@ class Turn {
   #cartChanged = false;
   #offerRequested = false;
   #clarification: { question: string; options: string[] } | null = null;
-  /** Allergies the user told Genie about that did not reach their profile. */
-  readonly #unsavedAllergies = new Set<string>();
+  /** Allergies the user told Genie about that did not reach their profile, in the model's words. */
+  #unsavedAllergies: string[] = [];
+  /** The model tried to save an allergy in a way the tool does not take. */
+  #allergyRejected = false;
   /** The last edit that only the user can allow. A later edit that works makes it moot. */
   #blocked: (Extract<Question, { edit: CartEdit }> & { ask: string }) | null = null;
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
@@ -230,7 +234,13 @@ class Turn {
     let result: ToolResult<"place_order">;
     try {
       // The id works once, so asking again after a lost answer cannot order twice.
-      result = await this.#use("place_order", input).catch(() => this.#use("place_order", input));
+      const place = async () => {
+        const answer = await this.#use("place_order", input);
+        // The server broke, perhaps after the order was saved. That is not a no.
+        if (!answer.ok && answer.refusal.code === "INTERNAL") throw new Error("No clear answer");
+        return answer;
+      };
+      result = await place().catch(place);
     } catch (error) {
       logUnexpected("placing an order from chat", error);
       this.reply.say(this.#lines.placeUnknown);
@@ -370,7 +380,7 @@ class Turn {
   /** Decides what the reply ends on. At most one question, so a yes can mean only one thing. */
   async #wrapUp(answered: boolean): Promise<Question | null> {
     // Nothing checks dishes against an allergy that was not saved, so this is no time to sell any.
-    if (this.#unsavedAllergies.size > 0) {
+    if (this.#allergyRejected || this.#unsavedAllergies.length > 0) {
       this.reply.say(this.#lines.allergyNotSaved);
       return null;
     }
@@ -433,6 +443,10 @@ class Turn {
         if (part.finishReason === "content-filter") {
           failure = new Error("The model declined to answer");
         }
+      } else if (part.type === "tool-error" && part.toolName === "add_allergy") {
+        const done = this.reply.step(ALLERGY_STEP);
+        done({ status: "refused", outcome: "could not save it", code: "INVALID_INPUT" });
+        this.#allergyRejected = true;
       } else if (part.type === "error") {
         failure = part.error;
       } else if (part.type === "abort") {
@@ -527,7 +541,7 @@ class Turn {
         description:
           "Add allergies the user says they have to their profile. From then on the app refuses dishes that list them.",
         inputSchema: z.object({
-          allergens: z.array(plainText(40).trim().min(1)).min(1).max(8),
+          allergens: z.array(plainText(40).trim().min(1)).min(1).max(20),
         }),
         execute: ({ allergens }) =>
           this.#forModel("add_allergy", () => this.#addAllergies(allergens)),
@@ -537,14 +551,20 @@ class Turn {
 
   /** Only ever adds. Taking an allergy off is a deliberate act on the profile page. */
   async #addAllergies(raw: string[]): Promise<string> {
-    for (const word of raw) this.#unsavedAllergies.add(word);
+    this.#unsavedAllergies.push(...raw);
     const saved = await this.#save(
-      { tool: "add_allergy", label: "Updated your allergies" },
+      ALLERGY_STEP,
       () => addAllergens(this.deps.db, this.turn.userId, raw),
       (profile) =>
         `avoiding ${[...profile.allergens, ...profile.unverifiableAllergens].join(", ")}`,
     );
-    for (const word of raw) this.#unsavedAllergies.delete(word);
+    // The model may have tried again in other words, so go by what the profile now covers.
+    const covered = new Set<string>([...saved.allergens, ...saved.unverifiableAllergens]);
+    this.#unsavedAllergies = this.#unsavedAllergies.filter((word) => {
+      const { enforced, unverifiable } = parseAllergens([word]);
+      return ![...enforced, ...unverifiable].every((name) => covered.has(name));
+    });
+    this.#allergyRejected = false;
     const cart = await this.deps.toolbox.call("view_cart", {});
     if (cart.ok) {
       this.#setCart(cart.output);

@@ -4,13 +4,13 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                              |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `64c6b04`                                                       |
-| 1. Commerce rules, eval token     | **FAIL**          | 1.5 failed at `64c6b04`, the rest passed. Fixed, waiting for the fifth check |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `64c6b04`. The live HTTPS run needs a deployment                   |
-| 3. Genie                          | **INCONCLUSIVE**  | 3.1 and 3.2 passed with a stand-in model. Never run with a real one          |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                 |
+| Phase                             | Gate                    | What is missing                                                                                   |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**                | CI passed at `8cb5bdf`                                                                            |
+| 1. Commerce rules, eval token     | **PASS**, but see right | Passed at `8cb5bdf`. A hang outside the criteria was found and fixed. Waiting for the sixth check |
+| 2. Checkout and MCP               | **PASS**, locally       | Passed at `8cb5bdf`. The live HTTPS run needs a deployment                                        |
+| 3. Genie                          | **INCONCLUSIVE**        | 3.1 and 3.2 passed with a stand-in model. Never run with a real one                               |
+| 4. Evals, deployment, walkthrough | Not started             | Model provider, Neon, Vercel                                                                      |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
@@ -20,9 +20,24 @@ Branch `t3/group-orders-backend`, on top of PR 1. Not pushed. Decisions are in [
 
 **Built:** a link the host shares from the ticket, a page where friends pick under their own food rules, one quote and one order for everyone, and each person's own view of the delivery.
 
-**Checked by the author:** 492 of 492 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
+**Checked by the author:** 515 of 515 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
 
 **Not checked:** a full group, the page after a cancelled or delivered order, and Genie with a real model while a group is open. **Gate: INCONCLUSIVE** until someone who did not write it has checked it.
+
+## 22 Dec 2026: fifth independent check, of `8cb5bdf`
+
+A new Opus 5.6, with 84 database states and a proxy that cuts connections. Verdict: **not ready**, because of one new finding. Criterion 1.5 passed for the first time, and so did everything else on the list.
+
+| Found                                                                                                                                      | Severity | Now                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| When a connection was lost as a transaction opened, Drizzle never gave it back. After five, every request waited for ever, until a restart | High     | Our own code takes the connection and gives it back. A wait for a connection ends after 10 seconds, and a query after 30 |
+| If the connection broke just after an order was saved, Genie said it could not order                                                       | Medium   | It asks again with the same id, which finds the order. If it still cannot tell, it says so                               |
+| An allergy call the tool does not take, such as nine at once, was not treated as a failed save                                             | Medium   | It is. Up to 20 fit in one call                                                                                          |
+| A model provider that repeats the key in its error would put it in the log                                                                 | Low      | Our keys are taken out of logged text                                                                                    |
+| A guest's taste notes were lost when they created an account                                                                               | Low      | They move with the food rules                                                                                            |
+| "Did you cancel it?" gave the model the cancel tool, "cancel kyun nahi kar rahe" did not, and "yes…।" was a yes                            | Low      | The other way round                                                                                                      |
+
+**Checked by the author:** 18 of the new tests fail on the old code. On the new code: 432 of 432 tests, 328 of 328 conformance checks against the production build, lint, types and build. Two scripts ran against production builds. One kills every database connection again and again while 16 cart edits arrive at once: the old build stopped answering after 2 rounds and stayed that way, and the new one answered every request after 40. The other is the script with 77 faults from the fourth check, and it again finds nothing in the log.
 
 ## 22 Dec 2026: fourth independent check, of `64c6b04`
 
