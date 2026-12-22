@@ -6,7 +6,7 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
-    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "tests/**/*.test.ts", "evals/**/*.test.ts"],
     // Black-box tests run over HTTP with their own config: npm run test:conformance.
     exclude: [...configDefaults.exclude, "tests/conformance/**"],
     globalSetup: ["tests/global-setup.ts"],
