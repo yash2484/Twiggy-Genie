@@ -53,3 +53,10 @@ jobs:
           grep -q "Wrote 0 restaurants and 0 dishes" seed.txt
       - run: npm test
       - run: npm run build
+      - name: Conformance suite against the running build
+        env:
+          BETTER_AUTH_SECRET: only-for-ci-only-for-ci-only-for-ci
+        run: |
+          npm start > server.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf localhost:3000/api/health; do sleep 1; done'
+          npm run test:conformance || { cat server.log; exit 1; }
