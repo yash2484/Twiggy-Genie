@@ -24,6 +24,17 @@ export const ERROR_CODES = [
   /** The cart, profile, price or availability changed after the quote was issued. */
   "CONFIRMATION_STALE",
   "ORDER_NOT_CANCELLABLE",
+  /** Unknown, expired, closed and already ordered look identical, so codes cannot be probed. */
+  "GROUP_NOT_FOUND",
+  /** The host's cart has no restaurant for friends to pick from. */
+  "GROUP_NEEDS_CART",
+  "GROUP_NOT_JOINED",
+  "GROUP_FULL",
+  /** The host opened their own link. */
+  "OWN_GROUP",
+  "FRIEND_NOT_FOUND",
+  /** One code for diet and allergies, because telling them apart would tell the host which. */
+  "FRIEND_RULES_CONFLICT",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
