@@ -406,8 +406,12 @@ export const groupPicks = pgTable(
  */
 export type OpenQuestion = { askedIn: string } & (
   | { kind: "place_order"; confirmationId: string }
-  /** The permission holds only for the cart it was asked about. */
-  | { kind: "over_budget" | "replace_cart"; edit: ToolInput<"add_to_cart">; cartVersion: number }
+  /** Every edit the question names. The permission holds only for the cart it was asked about. */
+  | {
+      kind: "over_budget" | "replace_cart";
+      edits: ToolInput<"add_to_cart">[];
+      cartVersion: number;
+    }
   /** Genie asked something only the model can use the answer to. */
   | { kind: "clarify" }
 );

@@ -34,7 +34,25 @@ const ownTotal = (quote: Pick<Quote, "items">) =>
     .filter((item) => item.for === undefined)
     .reduce((sum, item) => sum + item.line_total, 0);
 
-type Lines = {
+/** "A, B and C" */
+const list = (names: string[], and: string) =>
+  names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`;
+
+interface PricedDish {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+/** The price is for one, so with more than one of a dish it has to say so. */
+const priced = (dishes: PricedDish[], each: string) =>
+  dishes.map(({ name, quantity, price }) =>
+    quantity === 1 ? `${name} (${money(price)})` : `${name} (${money(price)}${each})`,
+  );
+
+export type Lines = {
   askToPlace: (quote: Quote) => string;
   askAgain: (quote: Quote) => string;
   placed: (order: { total: number; restaurant_name: string; eta_minutes: number }) => string;
@@ -44,8 +62,19 @@ type Lines = {
   alreadyPlaced: string;
   leftOut: string;
   keptCart: string;
-  askOverBudget: (sum: { total: number; limit: number; over_by: number }) => string;
-  askReplaceCart: (from: string, to: string) => string;
+  /** Dishes dearer than the user asked for. A statement: `addAnyway` asks. */
+  overPrice: (dishes: PricedDish[], limit: number) => string;
+  /** No names when the sentence before this one said them. */
+  overTotal: (names: string[], sum: { total: number; limit: number }) => string;
+  addAnyway: (dishes: number) => string;
+  addThen: (names: string[]) => string;
+  /** No names when there are too many to say. */
+  askReplaceCart: (from: string, to: string, names: string[]) => string;
+  startOverThen: (to: string, names: string[]) => string;
+  added: (names: string[]) => string;
+  /** `why` is the service's own sentence. */
+  notAdded: (names: string[], why: string) => string;
+  unnamedDish: string;
   offline: string;
   limit: string;
   lost: string;
@@ -75,10 +104,23 @@ export const LINES: Record<Language, Lines> = {
     alreadyPlaced: "That order went through, but I could not load it. You can follow it in Orders.",
     leftOut: "Okay, I left it out. Your ticket has not changed.",
     keptCart: "Okay, I kept your ticket as it was.",
-    askOverBudget: ({ total, limit, over_by }) =>
-      `That brings it to ${money(total)}, which is ${money(over_by)} over your ${money(limit)} limit. Add it anyway?`,
-    askReplaceCart: (from, to) =>
-      `Your ticket has dishes from ${from}, and one order covers one restaurant. Shall I empty it and start again at ${to}?`,
+    overPrice: (dishes, limit) => {
+      const [only, another] = dishes;
+      return only && !another
+        ? `${only.name} is ${money(only.price)}${only.quantity === 1 ? "" : " each"}, over the ${money(limit)} you asked for.`
+        : `${list(priced(dishes, " each"), "and")} are over the ${money(limit)} you asked for.`;
+    },
+    overTotal: (names, { total, limit }) =>
+      `${list(names, "and") || "That"} would bring it to ${money(total)}, which is ${money(total - limit)} over your ${money(limit)} limit.`,
+    addAnyway: (dishes) => `Add ${["it", "both"][dishes - 1] ?? "them all"} anyway?`,
+    addThen: (names) => `Shall I add ${list(names, "and")}, then?`,
+    askReplaceCart: (from, to, names) =>
+      `Your ticket has dishes from ${from}, and one order covers one restaurant. Shall I empty it and start again at ${to}${names.length > 0 ? ` with ${list(names, "and")}` : ""}?`,
+    startOverThen: (to, names) =>
+      `Shall I empty the ticket and add ${list(names, "and")} from ${to}, then?`,
+    added: (names) => `Added ${list(names, "and")}.`,
+    notAdded: (names, why) => `I could not add ${list(names, "and")}. ${why}`,
+    unnamedDish: "that dish",
     offline:
       "I'm offline right now, so I can't look anything up. Explore and your ticket still work, and you can order from there.",
     limit:
@@ -110,10 +152,23 @@ export const LINES: Record<Language, Lines> = {
     alreadyPlaced: "Woh order ho gaya hai, bas abhi khul nahi raha. Orders mein dekh lijiye.",
     leftOut: "Theek hai, nahi daala. Ticket waisa hi hai.",
     keptCart: "Theek hai, purana ticket waisa hi rakha hai.",
-    askOverBudget: ({ total, limit, over_by }) =>
-      `Total ${money(total)} ho jayega, yaani aapki ${money(limit)} ki limit se ${money(over_by)} zyada. Phir bhi add kar doon?`,
-    askReplaceCart: (from, to) =>
-      `Aapke ticket mein ${from} ka khana hai, aur ek order ek hi restaurant se hota hai. Use hata kar ${to} se naya ticket shuru karoon?`,
+    overPrice: (dishes, limit) => {
+      const [only, another] = dishes;
+      return only && !another
+        ? `${only.name} ${money(only.price)} ka${only.quantity === 1 ? "" : " ek"} hai, aur aapne ${money(limit)} tak kaha tha.`
+        : `${list(priced(dishes, " ka ek"), "aur")}, yeh ${money(limit)} se zyada ke hain.`;
+    },
+    overTotal: (names, { total, limit }) =>
+      `${names.length > 0 ? `${list(names, "aur")} ke saath total` : "Total"} ${money(total)} ho jayega, yaani aapki ${money(limit)} ki limit se ${money(total - limit)} zyada.`,
+    addAnyway: (dishes) => `Phir bhi ${["", "dono "][dishes - 1] ?? "sab "}add kar doon?`,
+    addThen: (names) => `Toh ${list(names, "aur")} add kar doon?`,
+    askReplaceCart: (from, to, names) =>
+      `Aapke ticket mein ${from} ka khana hai, aur ek order ek hi restaurant se hota hai. Use hata kar ${to} se ${names.length > 0 ? `${list(names, "aur")} ke saath ` : ""}naya ticket shuru karoon?`,
+    startOverThen: (to, names) =>
+      `Toh ticket khaali karke ${to} se ${list(names, "aur")} add kar doon?`,
+    added: (names) => `${list(names, "aur")} add kar diya.`,
+    notAdded: (names, why) => `${list(names, "aur")} add nahi ho paya. ${why}`,
+    unnamedDish: "woh dish",
     offline:
       "Abhi main offline hoon, isliye kuch dhoondh nahi paunga. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     limit:
