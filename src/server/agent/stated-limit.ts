@@ -76,7 +76,7 @@ const WHOLE_BILL = words(
   "budget(?![ -]friendly)",
   "spend(?:ing)?",
   "bill",
-  "everything",
+  "(?:for|keep) everything",
   "(?:the|my|whole|entire) order",
   "per order",
   `keep (?:it|this) ${BEFORE}`,

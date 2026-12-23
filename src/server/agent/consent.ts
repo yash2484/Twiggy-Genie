@@ -276,13 +276,27 @@ const APPROVAL: Record<Part, string[]> = {
     "cool",
     "great",
     "chalo",
+    "i dont mind",
     "koi baat nahi",
     "कोई बात नहीं",
     "चलो",
   ],
   // Doubt, which only a plain instruction outweighs.
   hedge: ["hmm", "hm", "hmmm", "whatever"],
-  agree: [...YES, "go over", "go over the limit", "go over budget", "over is fine"],
+  agree: [
+    ...YES,
+    "sure why not",
+    "works for me",
+    "fine by me",
+    ...["ok", "okay", "fine"].flatMap((so) => [`${so} with me`, `thats ${so} with me`]),
+    "go over",
+    "go over the limit",
+    "go over budget",
+    "over is fine",
+    ...["i dont mind", "im ok with", "im okay with", "im fine with"].map(
+      (so) => `${so} going over`,
+    ),
+  ],
   more: [
     ...["two", "three", "four", "2", "3", "4"].flatMap((n) => [`make it ${n}`, `make that ${n}`]),
     "do kar do",
@@ -295,7 +309,16 @@ const APPROVAL: Record<Part, string[]> = {
   // These need something after them.
   ask: ["order", "send", "give me", "get me", "i want", "ill have"],
   it: ["it", "that", "this", "isko", "ise", "ye", "yeh", "wo", "woh", "इसे", "ये"],
-  both: ["both", "them both", "both of them", "both of these", "both of those", "dono", "दोनों"],
+  both: [
+    "both",
+    "do both",
+    "them both",
+    "both of them",
+    "both of these",
+    "both of those",
+    "dono",
+    "दोनों",
+  ],
   all: ["them", "them all", "all", "all of them", "these", "those", "sab", "saare", "सब", "सारे"],
   each: ["one of each", "one each", "1 of each", "ek ek", "एक एक"],
   joiner: ["and", "and also", "plus", "aur", "aur bhi", "और"],
@@ -419,6 +442,8 @@ function partsOf(tokens: string[]): Set<Part> | null {
   return previous === "joiner" || previous === "ask" ? null : parts;
 }
 
+const ONLY_THUMBS_UP = /^\s*(?:(?:👍|👌|✅|✔)\p{Emoji_Modifier}?\uFE0F?\s*)+$/u;
+
 /** Whether "both" or "one of each" means exactly the dishes in the question. */
 const MEANS_THEM_ALL: [Part, (quantities: number[]) => boolean][] = [
   ["both", (quantities) => quantities.length === 2],
@@ -435,7 +460,10 @@ function approvalOf(parts: Set<Part>, quantities: number[]): Approval {
 
   const exact = MEANS_THEM_ALL.every(([part, fits]) => !parts.has(part) || fits(quantities));
   if (!exact) return verb || parts.has("agree") ? "yes_and_more" : "other";
-  if (verb || (parts.has("agree") && !parts.has("hedge"))) return "yes";
+  // The question named the dishes, so "both please" answers it. "That" alone could mean anything.
+  const namesThem = (["both", "all", "each"] as const).some((part) => parts.has(part));
+  if (verb) return "yes";
+  if ((parts.has("agree") || namesThem) && !parts.has("hedge")) return "yes";
   return parts.has("soft") || parts.has("hedge") ? "unclear" : "other";
 }
 
@@ -443,6 +471,7 @@ function approvalOf(parts: Set<Part>, quantities: number[]): Approval {
 export function readApproval(text: string, quantities: number[]): Approval {
   const reply = readReply(text);
   if (reply !== "other") return reply;
+  if (ONLY_THUMBS_UP.test(text)) return "yes";
   const tokens = tokenize(text);
   // A question, a trailing "…" or a 👎 is not agreement, whatever words come with it.
   if (!isPlain(text) || isLaughter(tokens)) return "other";

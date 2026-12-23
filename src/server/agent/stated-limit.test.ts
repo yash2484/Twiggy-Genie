@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { statedLimit } from "./stated-limit";
 
 describe("statedLimit", () => {
+  it("takes a search for every dish below a price as a price for each", () => {
+    expect(statedLimit("show me everything under 200")).toEqual({ rupees: 200, per: "dish" });
+    expect(statedLimit("under 700 for everything")).toEqual({ rupees: 700, per: "meal" });
+  });
+
   it.each([
     ["a dessert under 150", 150],
     ["something spicy under ₹300 that arrives in 30 minutes", 300],

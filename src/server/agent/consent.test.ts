@@ -149,6 +149,14 @@ describe("readApproval", () => {
     "sure, i want it",
     "its alright go ahead",
     "हाँ डाल दो",
+    "👍",
+    "👍🏽",
+    "👌 ✅",
+    "sure why not",
+    "yes thats okay with me",
+    "im okay with going over",
+    "i dont mind going over",
+    "works for me",
   ])("takes %j as a yes to what was asked", (text) => expect(read(text)).toEqual(always("yes")));
 
   const Y = "yes";
@@ -159,6 +167,13 @@ describe("readApproval", () => {
     ["its alright, add both", [M, Y, Y, M]],
     ["add them both", [M, Y, Y, M]],
     ["haan dono", [M, Y, Y, M]],
+    // The question named the dishes, so naming how many is an answer to it.
+    ["both", ["other", Y, Y, "other"]],
+    ["both please", ["other", Y, Y, "other"]],
+    ["dono", ["other", Y, Y, "other"]],
+    ["its fine, both please", ["other", Y, Y, "other"]],
+    ["one of each please", ["other", Y, "other", Y]],
+    ["okay do both", [M, Y, Y, M]],
     ["dono daal do", [M, Y, Y, M]],
     ["दोनों डाल दो", [M, Y, Y, M]],
     ["add them", [M, Y, Y, Y]],
@@ -280,11 +295,11 @@ describe("readApproval", () => {
     "add it :(",
     "ha ha",
     "ha ha add it",
-    "both",
     "it",
     "thank you",
     "",
-    "👍",
+    "👎",
+    "😋",
   ])("leaves %j to the model", (text) => expect(read(text)).toEqual(always("other")));
 
   it("does not widen what places an order", () => {
