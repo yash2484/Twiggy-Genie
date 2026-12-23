@@ -302,6 +302,23 @@ describe("readApproval", () => {
     "😋",
   ])("leaves %j to the model", (text) => expect(read(text)).toEqual(always("other")));
 
+  it.each([
+    "yes, empty it",
+    "empty it and start again",
+    "start over",
+    "ok start a new one",
+    "haan naya shuru karo",
+    "yes",
+  ])("takes %j as a yes to starting again, and only to that", (text) => {
+    expect(readApproval(text, [1], "replace_cart")).toBe("yes");
+    if (text !== "yes") expect(readApproval(text, [1], "over_budget")).toBe("other");
+  });
+
+  it.each(["dont empty it", "empty it?", "no, dont start again", "start again but keep the dosa"])(
+    "does not start again on %j",
+    (text) => expect(["no", "other"]).toContain(readApproval(text, [1], "replace_cart")),
+  );
+
   it("does not widen what places an order", () => {
     expect(readReply("yes add it")).toBe("other");
     expect(readReply("its alright")).toBe("other");

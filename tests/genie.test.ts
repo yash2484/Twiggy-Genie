@@ -522,6 +522,10 @@ describe("limits only the user can lift", () => {
     const kept = await chat.send("no");
     expect(kept.steps).toHaveLength(0);
     expect((await customer.call("view_cart", {})).items[0]?.dish_id).toBe(here);
+
+    await chat.send("hmm, the other one after all", [add(there ?? ""), { say: "Sure." }]);
+    await chat.send("yes, empty it and start again");
+    expect((await customer.call("view_cart", {})).items[0]?.dish_id).toBe(there);
   });
 
   it("does not empty a ticket that changed after the question", async () => {
@@ -783,6 +787,26 @@ describe("dishes refused together", () => {
   });
 });
 
+describe("a refused dish when Genie ends on a question of its own", () => {
+  it("is not forgotten, and never makes a second question", async () => {
+    const { customer, chat, ticket, bowl, salad, lassi } = await atTheSaladBar(450);
+    await customer.call("add_to_cart", { dish_id: bowl });
+    const asked = await chat.send("add the salad, and what is good to drink?", [
+      add(salad),
+      { say: "A lassi goes well with it. Want one?" },
+    ]);
+    expect(asked.says).not.toMatch(LIMIT_QUESTION);
+
+    const reply = await chat.send("yes please", [addAll(lassi, salad), { say: "Here you go." }]);
+    const prompt = JSON.stringify(reply.prompts);
+    expect(prompt).toContain(
+      `1 x [${salad}] is not on the ticket, because it goes over their limit`,
+    );
+    expect(reply.says).toContain(`${SALAD} would bring it to ₹766`);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
+  });
+});
+
 describe("the answer to a question about the limit", () => {
   it("is asked for again in fewer words when it could mean either", async () => {
     const { chat, ticket } = await askedAboutTwo();
@@ -866,12 +890,22 @@ describe("a yes to going over the limit that asks for more", () => {
     expect(prompt).not.toMatch(/allow_over_budget|replace_cart/);
   });
 
-  it("does not carry over to the next message", async () => {
-    const { chat, ticket, salad } = await askedAboutTwo();
-    await chat.send(yesAndMore, [{ say: "Give me a moment." }]);
-    const later = await chat.send("so add the salad", [add(salad), { say: "Here." }]);
-    expect(later.says).toContain(`${SALAD} would bring it to ₹676`);
-    expect(await ticket()).toEqual({ [BOWL]: 1 });
+  it("adds what they agreed to, even if the model forgets it", async () => {
+    const { chat, ticket, lassi } = await askedAboutTwo();
+    const reply = await chat.send(yesAndMore, [add(lassi), { say: "Cold and sweet." }]);
+    expect(reply.says).toContain(`${SALAD} and ${CHAAT}`);
+    expect(reply.says).toContain(ORDER_QUESTION);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 1, [CHAAT]: 1, [LASSI]: 1 });
+  });
+
+  it("leaves an agreed dish as the model set it", async () => {
+    const { chat, ticket, salad, chaat } = await askedAboutTwo();
+    await chat.send("yes, make it two", [
+      { call: ["add_to_cart", { dish_id: salad, quantity: 2 }] },
+      { call: ["add_to_cart", { dish_id: chaat, quantity: 2 }] },
+      { say: "Two of each." },
+    ]);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 2, [CHAAT]: 2 });
   });
 
   it("lifts nothing once the ticket has changed", async () => {

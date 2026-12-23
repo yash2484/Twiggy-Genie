@@ -442,6 +442,10 @@ function partsOf(tokens: string[]): Set<Part> | null {
   return previous === "joiner" || previous === "ask" ? null : parts;
 }
 
+/** "Shall I empty it and start again?" answered in its own words. Only there do they mean yes. */
+const START_AGAIN =
+  /(?<![\p{L}\p{M}])(?:(?:empty|clear) (?:it|that|the (?:ticket|cart))|start (?:again|over|afresh|fresh|a new (?:one|ticket))|naya (?:ticket )?(?:shuru|start) (?:karo|kar ?do))(?![\p{L}\p{M}])/giu;
+
 const ONLY_THUMBS_UP = /^\s*(?:(?:👍|👌|✅|✔)\p{Emoji_Modifier}?\uFE0F?\s*)+$/u;
 
 /** Whether "both" or "one of each" means exactly the dishes in the question. */
@@ -468,7 +472,12 @@ function approvalOf(parts: Set<Part>, quantities: number[]): Approval {
 }
 
 /** `quantities` are those of the dishes in the question, so "add both" can be held against them. */
-export function readApproval(text: string, quantities: number[]): Approval {
+export function readApproval(
+  said: string,
+  quantities: number[],
+  kind: "over_budget" | "replace_cart" = "over_budget",
+): Approval {
+  const text = kind === "replace_cart" ? said.replace(START_AGAIN, "add it") : said;
   const reply = readReply(text);
   if (reply !== "other") return reply;
   if (ONLY_THUMBS_UP.test(text)) return "yes";

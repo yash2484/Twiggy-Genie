@@ -33,6 +33,8 @@ Code reads the limit from the user's words. The model's own `max_total` counts o
 
 Dishes refused together are asked about together. "Together" means in one step of the model, because a dish added in a later step is usually a replacement for the refused one. The open question holds every edit, and names each dish and the new total. Dishes from two other restaurants cannot share a ticket, so a question about starting again covers only the first of them.
 
+A reply has room for one question. If the model ended on its own, such as "Want a lassi with that?", the refused dishes are kept with it, and the next reply takes them up.
+
 ### A yes in the user's own words
 
 This applies to questions about the ticket. Placing an order still needs a bare yes, because it spends money.
@@ -43,6 +45,8 @@ This applies to questions about the ticket. Placing an order still needs a bare 
 | "yes, and a coke too", "its alright, add one of each" when Genie asked about one dish | Yes to going over the limit, and more. The model does the rest, and edits in this turn may pass the limit |
 | "its alright", "hmm"                                                                  | Unclear. Code asks the same thing in fewer words                                                          |
 | "add a cheaper one", "is it spicy?"                                                   | Something else. The model answers, and nothing is lifted                                                  |
+
+After "yes, and more", code checks that every dish they agreed to was tried, and adds any that the model forgot.
 
 ### If things changed in between
 

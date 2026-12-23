@@ -412,8 +412,14 @@ export type OpenQuestion = { askedIn: string } & (
       edits: ToolInput<"add_to_cart">[];
       cartVersion: number;
     }
-  /** Genie asked something only the model can use the answer to. */
-  | { kind: "clarify" }
+  /**
+   * Genie asked something only the model can use the answer to. `unasked` was refused in the same
+   * reply, which had no room for a second question.
+   */
+  | {
+      kind: "clarify";
+      unasked?: { kind: "over_budget" | "replace_cart"; edits: ToolInput<"add_to_cart">[] };
+    }
 );
 
 export const conversations = pgTable(

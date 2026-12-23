@@ -69,25 +69,33 @@ export interface Situation {
   shown: KnownDishes;
   /** What earlier replies searched for and changed, oldest first. */
   done: string[];
-  /** What waited for a yes when this message came, and whether the message agrees to go over the limit. */
-  pending: (Pick<PendingQuestion, "kind" | "edits"> & { agreed: boolean }) | null;
+  /**
+   * What waited for a yes when this message came. They may have agreed to go over the limit and asked
+   * for more, or have not even been asked, because the last reply ended on another question.
+   */
+  pending:
+    | (Pick<PendingQuestion, "kind" | "edits"> & { state: "agreed" | "open" | "unasked" })
+    | null;
   language: Language;
   /** Genie's last message was a question, so this one must move things forward. */
   justAsked: boolean;
 }
 
 /** Ids only. The names are with the dishes on their screen. */
-function pendingView({ kind, edits, agreed }: NonNullable<Situation["pending"]>): string {
+function pendingView({ kind, edits, state }: NonNullable<Situation["pending"]>): string {
   const wanted = edits.map(
     ({ dish_id, quantity = 1, mode, replace_dish_id }) =>
       `${quantity} x [${dish_id}]${mode === "set" ? ' (mode "set")' : ""}${replace_dish_id ? ` in place of [${replace_dish_id}]` : ""}`,
   );
   const dishes = wanted.join(", ");
-  if (agreed) {
+  if (state === "agreed") {
     return `They just agreed to go over their limit for ${dishes}. None of it is done yet: add exactly that now, together with what else they ask for.`;
   }
   const why =
     kind === "over_budget" ? "it goes over their limit" : "it means emptying the ticket first";
+  if (state === "unasked") {
+    return `${dishes} is not on the ticket, because ${why}, and they do not know yet. Unless this message drops it, add it again now, and the next line asks them.`;
+  }
   return `You asked them about ${dishes}, because ${why}. This message is not a plain yes, and none of it is done. Add only what they still want.`;
 }
 

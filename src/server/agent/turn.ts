@@ -181,6 +181,8 @@ class Turn {
   readonly #pending = new PendingEdits();
   /** Set when this message agrees to go over the limit and asks for more. Gone with the turn. */
   #lifted: Lifted | null = null;
+  /** Dishes this turn has tried to put on the ticket. */
+  readonly #tried = new Set<string>();
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -234,7 +236,7 @@ class Turn {
 
   async #hearAnswer(question: PendingQuestion): Promise<Question | null> {
     const { kind, edits, cartVersion } = question;
-    const reply = readApproval(this.turn.text, quantitiesIn(edits));
+    const reply = readApproval(this.turn.text, quantitiesIn(edits), kind);
     if (reply === "yes") return this.#carryOut(question);
     if (reply === "no") return this.#standDown(kind);
     if (reply !== "other" && (await this.#cartVersion()) === cartVersion) {
@@ -246,8 +248,22 @@ class Turn {
     return this.#converse();
   }
 
-  /** Runs what they said yes to. Any of it can still be refused, and the rest goes on without it. */
-  async #carryOut({ kind, edits, cartVersion }: PendingQuestion): Promise<Question | null> {
+  async #carryOut(question: PendingQuestion): Promise<Question | null> {
+    const added = await this.#runAgreed(question);
+    // Lifting one block can reveal the next: a fresh ticket can still be over budget.
+    if (this.#pending.held) return this.#askToLift();
+    return added ? this.#askToPlace() : null;
+  }
+
+  /**
+   * Runs what they said yes to. Any of it can still be refused, and the rest goes on without it.
+   * Returns whether anything went on the ticket.
+   */
+  async #runAgreed({
+    kind,
+    edits,
+    cartVersion,
+  }: Omit<PendingQuestion, "askedIn">): Promise<boolean> {
     const wording = await this.#wording(edits);
     let version = await this.#cartVersion();
     // The yes was about the ticket they saw. If it has changed, try again without any permission,
@@ -280,9 +296,17 @@ class Turn {
       else this.reply.say(changes.join(" "));
     }
     for (const line of refused) this.#say(line);
-    // Lifting one block can reveal the next: a fresh ticket can still be over budget.
-    if (this.#pending.held) return this.#askToLift();
-    return added.length > 0 ? this.#askToPlace() : null;
+    return added.length > 0;
+  }
+
+  /** After "yes, and a coke too" the model does the adding, and it can forget the first half. */
+  async #finishAgreed(): Promise<void> {
+    if (!this.#lifted) return;
+    const { edits, version } = this.#lifted;
+    const left = edits.filter(({ dish_id }) => !this.#tried.has(dish_id));
+    if (left.length === 0) return;
+    this.reply.endText();
+    await this.#runAgreed({ kind: "over_budget", edits: left, cartVersion: version });
   }
 
   #standDown(kind: Exclude<OpenQuestion["kind"], "clarify">): null {
@@ -400,6 +424,7 @@ class Turn {
    * the service ignores it if the ticket changes first. `waits` means the user will be asked.
    */
   async #edit(edit: CartEdit, version: number) {
+    this.#tried.add(edit.dish_id);
     const result = await this.#use("add_to_cart", edit, { cartVersion: version });
     return { ...result, waits: !result.ok && this.#pending.refused(edit, result.refusal) };
   }
@@ -489,8 +514,12 @@ class Turn {
 
   #pendingBefore() {
     const { question } = this.turn;
-    if (question?.kind !== "over_budget" && question?.kind !== "replace_cart") return null;
-    return { kind: question.kind, edits: question.edits, agreed: this.#lifted !== null };
+    if (!question || question.kind === "place_order") return null;
+    if (question.kind === "clarify") {
+      return question.unasked ? { ...question.unasked, state: "unasked" as const } : null;
+    }
+    const state = this.#lifted ? ("agreed" as const) : ("open" as const);
+    return { kind: question.kind, edits: question.edits, state };
   }
 
   /** The browser left. The stored reply says how things stand, and asks nothing. */
@@ -509,6 +538,7 @@ class Turn {
       this.reply.say(this.#lines.allergyNotSaved);
       return null;
     }
+    await this.#finishAgreed();
     this.#showDishes();
     if (this.#clarification) {
       const { question, options } = this.#clarification;
@@ -518,9 +548,9 @@ class Turn {
       if (options.length > 0) {
         this.reply.data("choices", { options: options.map((option) => this.#withNames(option)) });
       }
-      return { kind: "clarify" };
+      return this.#clarify();
     }
-    if (/\?["')\s]*$/.test(this.reply.modelText)) return { kind: "clarify" };
+    if (/\?["')\s]*$/.test(this.reply.modelText)) return this.#clarify();
     if (this.#pending.held) return this.#askToLift();
     const hasItems = (this.#cart?.items.length ?? 0) > 0;
     if (hasItems && (this.#cartChanged || this.#offerRequested)) return this.#askToPlace();
@@ -528,6 +558,13 @@ class Turn {
       this.reply.say(answered ? this.#lines.lost : this.#lines.broke);
     }
     return null;
+  }
+
+  /** The model's question is the one they see, so what was refused has to wait for the next reply. */
+  #clarify(): Question {
+    const { held } = this.#pending;
+    if (!held) return { kind: "clarify" };
+    return { kind: "clarify", unasked: { kind: held.kind, edits: held.edits } };
   }
 
   /** Swaps dish ids for names in words that did not arrive as a stream. */

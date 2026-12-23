@@ -4,15 +4,38 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                           |
-| --------------------------------- | ----------------- | ------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                    |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                       |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                |
-| 3. Genie                          | **INCONCLUSIVE**  | Runs well on Sonnet 5.6. The fixes from that run need a non-author review |
-| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                                  |
+| Phase                             | Gate              | What is missing                                                        |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                 |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                    |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment             |
+| 3. Genie                          | **INCONCLUSIVE**  | Runs well on Sonnet 5.6. The fixes since then need a non-author review |
+| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                               |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 24 Dec 2026: Genie remembers what it asked about
+
+On `fix/first-real-model-run`, local only. Yash found it by using the app: "add one of each" under 400 added one dish, and "its alright, add one of each" added nothing. [Decision 8](docs/adr/0008-genie-remembers-what-it-asked-about.md) has the chat, the causes and the design.
+
+Built in three parts by an Opus 5.6 and two Sonnet 5.6 agents, then joined by the orchestrator, who also closed three gaps: a refused dish was forgotten when Genie ended on its own question, "yes, and a coke too" relied on the model to add the agreed dish, and "yes, empty it" was not read as a yes.
+
+| Check, by the author                         | Result       |
+| -------------------------------------------- | ------------ |
+| Unit and database tests                      | 1,052 passed |
+| Black-box suite against the production build | 329 passed   |
+| Lint, types, build                           | Pass         |
+| The same chat with the real model            | **Not run**  |
+| Review by someone who did not write it       | **Not done** |
+
+Next, in this order:
+
+1. A review by a non-author, limited to this change.
+2. Seven short chats with the real model, about 20 cents. Yash's own chat is the first.
+3. Start the app locally for Yash.
+4. With Yash's agreement: push, open the PR, merge.
+
+The eval results in the README are from before this change. Run all 40 again before submitting.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
