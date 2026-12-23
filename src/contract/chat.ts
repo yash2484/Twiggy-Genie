@@ -19,7 +19,11 @@ export type SuggestedDish = Dish & { restaurant_id: string; restaurant_name: str
 
 /** Changes to the live ticket. Sent once and never stored in the conversation. */
 export type TicketUpdate =
-  { kind: "cart"; cart: Cart } | { kind: "quote"; quote: Quote } | { kind: "order"; order: Order };
+  | { kind: "cart"; cart: Cart }
+  | { kind: "quote"; quote: Quote }
+  | { kind: "order"; order: Order }
+  /** The quote on the ticket may have become an order that Genie could not load. */
+  | { kind: "unsure" };
 
 export interface TurnMetrics {
   model: string | null;
