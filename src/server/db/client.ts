@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { env } from "../env";
@@ -49,6 +50,11 @@ export function createDb(connectionString: string, max = 5): { db: Db; pool: Poo
 const globalForDb = globalThis as { twiggyDb?: Db };
 
 export function getDb(): Db {
-  globalForDb.twiggyDb ??= createDb(env().DATABASE_URL).db;
+  if (!globalForDb.twiggyDb) {
+    const { db, pool } = createDb(env().DATABASE_URL);
+    // Lets Vercel close idle connections before it suspends the instance. Elsewhere it does nothing.
+    attachDatabasePool(pool);
+    globalForDb.twiggyDb = db;
+  }
   return globalForDb.twiggyDb;
 }
