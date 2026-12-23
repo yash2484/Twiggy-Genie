@@ -59,6 +59,22 @@ describe("the profile budget", () => {
   });
 });
 
+describe("a limit stated for one dish (max_price)", () => {
+  test("refuses a new dish above it until the user agrees to go over", async () => {
+    const user = await diner();
+    await user.add("D0010");
+    const before = await user.cart();
+
+    expect(await user.refusedAdd("D0001", { max_price: 300 })).toMatchObject({
+      code: "BUDGET_EXCEEDED",
+    });
+    expect(await user.cart()).toEqual(before);
+
+    const cart = await user.add("D0001", { max_price: 300, allow_over_budget: true });
+    expect(cart.budget.over_budget_accepted).toBe(false);
+  });
+});
+
 describe("a limit stated for this meal (max_total)", () => {
   test("refuses what costs more, and does not stick after a refusal", async () => {
     const user = await diner();

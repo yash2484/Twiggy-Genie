@@ -351,6 +351,133 @@ describe("budget", () => {
   });
 });
 
+describe("a limit for one dish (max_price)", () => {
+  /** A brownie over ₹150, a kulfi at exactly ₹150 and a jalebi well under it. */
+  async function sweets() {
+    const { dishIds } = await newRestaurant(db, [
+      { name: "Chocolate Brownie", pricePaise: 18_400 },
+      { name: "Kulfi", pricePaise: 15_000 },
+      { name: "Jalebi", pricePaise: 9_000 },
+    ]);
+    const [brownie, kulfi = "", jalebi = ""] = dishIds;
+    return { brownie, kulfi, jalebi };
+  }
+
+  it("refuses a new dish that costs more, and says by how much", async () => {
+    const { brownie, jalebi } = await sweets();
+    const user = await newCustomer(db);
+    await user.call("add_to_cart", { dish_id: jalebi });
+    await expectUntouchedBy(user, async () => {
+      const error = await user.refused("add_to_cart", { dish_id: brownie, max_price: 150 });
+      expect(error.message).toBe(
+        "Chocolate Brownie is ₹184, which is ₹34 over the ₹150 limit for a dish. Choose another, or agree to go over it.",
+      );
+      expect(error).toMatchObject({
+        code: "BUDGET_EXCEEDED",
+        details: { total: 184, limit: 150, over_by: 34, limit_source: "dish" },
+      });
+    });
+  });
+
+  it("allows a price equal to the limit, and does not remember the limit", async () => {
+    const { brownie, kulfi } = await sweets();
+    const user = await newCustomer(db);
+    await user.call("add_to_cart", { dish_id: kulfi, max_price: 150 });
+    const cart = await user.call("add_to_cart", { dish_id: brownie });
+    expect(quantities(cart)).toEqual({ [kulfi]: 1, [brownie]: 1 });
+    expect(cart.budget).toMatchObject({ limit: null, source: null });
+  });
+
+  it("goes over with allow_over_budget, which says nothing about the total", async () => {
+    const { brownie } = await sweets();
+    const user = await newCustomer(db, { budget: 500 });
+    const edit = { dish_id: brownie, max_price: 150, allow_over_budget: true };
+    const cart = await user.call("add_to_cart", edit);
+    expect(quantities(cart)).toEqual({ [brownie]: 1 });
+    expect(cart.budget.over_budget_accepted).toBe(false);
+    const more = await user.refused("add_to_cart", { dish_id: brownie, quantity: 2 });
+    expect(more.details).toMatchObject({ limit: 500, limit_source: "profile" });
+  });
+
+  it("does not check a dish that is already on the cart", async () => {
+    const { brownie } = await sweets();
+    const user = await newCustomer(db);
+    await user.call("add_to_cart", { dish_id: brownie });
+    const edit = { dish_id: brownie, max_price: 150 };
+    expect(quantities(await user.call("add_to_cart", edit))).toEqual({ [brownie]: 2 });
+    const one = await user.call("add_to_cart", { ...edit, quantity: 1, mode: "set" });
+    expect(quantities(one)).toEqual({ [brownie]: 1 });
+    const none = await user.call("add_to_cart", { ...edit, quantity: 0, mode: "set" });
+    expect(none.items).toEqual([]);
+  });
+
+  it("checks the new dish of a swap, and keeps the old one", async () => {
+    const { brownie, jalebi } = await sweets();
+    const user = await newCustomer(db);
+    await user.call("add_to_cart", { dish_id: jalebi });
+    await expectUntouchedBy(user, async () => {
+      const swap = { dish_id: brownie, replace_dish_id: jalebi, max_price: 150 };
+      expect((await user.refused("add_to_cart", swap)).details.limit_source).toBe("dish");
+    });
+  });
+
+  it("asks once, about the total, when a dish breaks both limits", async () => {
+    const { brownie } = await sweets();
+    const user = await newCustomer(db, { budget: 100 });
+    const edit = { dish_id: brownie, max_price: 150 };
+    await expectUntouchedBy(user, async () => {
+      const error = await user.refused("add_to_cart", edit);
+      expect(error.details).toMatchObject({ limit: 100, total: 184, limit_source: "profile" });
+    });
+    const cart = await user.call("add_to_cart", { ...edit, allow_over_budget: true });
+    expect(cart.budget.over_budget_accepted).toBe(true);
+  });
+
+  it("still asks about a dish after a yes to the total", async () => {
+    const { brownie, jalebi } = await sweets();
+    const user = await newCustomer(db, { budget: 50 });
+    await user.call("add_to_cart", { dish_id: jalebi, allow_over_budget: true });
+    const error = await user.refused("add_to_cart", { dish_id: brownie, max_price: 150 });
+    expect(error.details.limit_source).toBe("dish");
+  });
+
+  it("ignores the yes when the ticket has changed since it was asked", async () => {
+    const { brownie, jalebi } = await sweets();
+    const user = await newCustomer(db);
+    await user.call("add_to_cart", { dish_id: jalebi });
+    await user.call("add_to_cart", { dish_id: jalebi });
+    const edit = { dish_id: brownie, max_price: 150, allow_over_budget: true };
+    await expectUntouchedBy(user, async () => {
+      const stale = user.call("add_to_cart", edit, { cartVersion: 1 });
+      await expect(stale).rejects.toMatchObject({ details: { limit_source: "dish" } });
+    });
+    const cart = await user.call("add_to_cart", edit, { cartVersion: 2 });
+    expect(quantities(cart)).toEqual({ [jalebi]: 2, [brownie]: 1 });
+  });
+
+  it("comes after the food rules and the one-restaurant rule", async () => {
+    const [here, there] = [await sweets(), await sweets()];
+    const { dishIds } = await newRestaurant(db, [{ pricePaise: 50_000, allergens: ["peanut"] }]);
+    const user = await newCustomer(db, { allergens: ["peanut"] });
+    await user.call("add_to_cart", { dish_id: here.jalebi });
+    const unsafe = await user.refused("add_to_cart", { dish_id: dishIds[0], max_price: 150 });
+    expect(unsafe.code).toBe("ALLERGEN_CONFLICT");
+    const elsewhere = { dish_id: there.brownie, max_price: 150 };
+    expect((await user.refused("add_to_cart", elsewhere)).code).toBe("DIFFERENT_RESTAURANT");
+  });
+
+  it("refuses a limit that is not a usable amount", async () => {
+    const { brownie } = await sweets();
+    const user = await newCustomer(db);
+    await expectUntouchedBy(user, async () => {
+      for (const max_price of [0.001, 1_000_001]) {
+        const error = await user.refused("add_to_cart", { dish_id: brownie, max_price });
+        expect(error).toMatchObject({ code: "INVALID_INPUT", details: { max_price } });
+      }
+    });
+  });
+});
+
 describe("view_cart", () => {
   it("reports what would stop a preview, using live prices and opening state", async () => {
     const { restaurantId, dishIds } = await newRestaurant(db);
