@@ -18,15 +18,15 @@ The author's own checks are below. By the project's rules they are not a PASS.
 
 Two Opus 5.6 reviewers, neither of them the author. The first checked all of `5fad134`, the second only what changed up to `25b5115`. Money, consent, food rules, privacy, links and all suites passed. Both said **not ready** because of the same rule: after a lost answer, the ticket must never deny an order that may exist.
 
-| Found                                                                                                              | Severity | Now                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------- |
-| A newer reading of the cart dropped the warning, and the ticket said "Nothing on it yet" about an existing order    | High     | Fixed in `25b5115`, but only for that case                                                      |
-| A failed edit or a failed review replaced the warning, with the same result                                        | High     | The doubt has a state of its own. Only the order, a refusal of that yes or a new quote ends it  |
-| An edit made offline stamped the quote as void although it had become an order                                     | Medium   | A quote in doubt is never called void, and the same yes is sent again to find the order         |
-| The phone strip said "not ordered yet" while nobody could tell                                                     | Medium   | It asks "Did your order go through?"                                                            |
-| Names can be guessed inside a group                                                                                | Low      | **Accepted**                                                                                    |
-| "Why didn't you cancel it" does not offer the cancel tool, and "can't have enough paneer" is refused as a note     | Low      | **Accepted.** Both err on the safe side                                                         |
-| "Allergic to peanuts and mango" as a taste note gives no warning about mango once peanuts are saved                | Low      | **Accepted.** The model has to pick the wrong tool first                                        |
+| Found                                                                                                            | Severity | Now                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| A newer reading of the cart dropped the warning, and the ticket said "Nothing on it yet" about an existing order | High     | Fixed in `25b5115`, but only for that case                                                     |
+| A failed edit or a failed review replaced the warning, with the same result                                      | High     | The doubt has a state of its own. Only the order, a refusal of that yes or a new quote ends it |
+| An edit made offline stamped the quote as void although it had become an order                                   | Medium   | A quote in doubt is never called void, and the same yes is sent again to find the order        |
+| The phone strip said "not ordered yet" while nobody could tell                                                   | Medium   | It asks "Did your order go through?"                                                           |
+| Names can be guessed inside a group                                                                              | Low      | **Accepted**                                                                                   |
+| "Why didn't you cancel it" does not offer the cancel tool, and "can't have enough paneer" is refused as a note   | Low      | **Accepted.** Both err on the safe side                                                        |
+| "Allergic to peanuts and mango" as a taste note gives no warning about mango once peanuts are saved              | Low      | **Accepted.** The model has to pick the wrong tool first                                       |
 
 The first fix treated the reported case. The cause was that the doubt was stored as the text of the last message, so any other message erased it. `src/client/ticket-memory.ts` now holds what the ticket remembers, and its test runs every pair of events that must not settle a lost answer.
 
