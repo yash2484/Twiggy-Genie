@@ -1,6 +1,6 @@
 # 6. A yes answers only the last question Genie asked
 
-Status: accepted, 22 Dec 2026
+Status: accepted, 22 Dec 2026. [Decision 8](0008-genie-remembers-what-it-asked-about.md) extends it for questions about the ticket.
 
 ## Decision
 

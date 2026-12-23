@@ -143,6 +143,7 @@ erDiagram
 | Above ₹2,000 needs a second yes             | The first id is used up and returns a second one. Only that one orders               | No              |
 | Diet and allergies                          | Checked on add, on preview and again on placement                                    | No              |
 | Budget                                      | An edit over the limit is refused. The user can lift it, for that cart only          | No              |
+| A price the user named for a dish           | Code reads it from their words. A dearer dish is refused until they agree to it      | No              |
 | One tap is one order                        | Row locks, and a unique index on `orders.quote_id`                                   | No              |
 | Users cannot see each other                 | Every query is scoped by the user id from the token or session                       | No              |
 | The host never learns a friend's food rules | A friend's dish that stops fitting has one code and one sentence, without the reason | No              |
@@ -163,6 +164,7 @@ Each links to its reasons, cost and limits.
 5. [Restaurant text is data](docs/adr/0005-restaurant-text-is-data.md)
 6. [A yes answers only the last question Genie asked](docs/adr/0006-a-yes-answers-only-the-last-question.md)
 7. [A group order is one cart with friends' dishes on it](docs/adr/0007-group-orders.md)
+8. [Genie remembers what it asked about](docs/adr/0008-genie-remembers-what-it-asked-about.md)
 
 ## Trade-offs
 
@@ -188,4 +190,5 @@ Each links to its reasons, cost and limits.
 
 - An outside MCP client can preview and place without asking its user. The server proves that a preview happened, not that a person read it.
 - `/api/eval/token` is public because the contract needs it to be. It can only create new, empty users. Daily message limits cap what they can spend on the model.
-- `readReply` knows a list of ways to say yes. An unusual one costs an extra message, never an order.
+- `readReply` knows a list of ways to say yes. An unusual one costs an extra message, never an order. Questions about the ticket accept more, because they spend nothing.
+- "Under 300" is read as a price for each dish unless the message mentions a meal, a total or a budget. A wrong guess shows in the total before anything is ordered.
