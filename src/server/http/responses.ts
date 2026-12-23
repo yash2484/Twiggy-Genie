@@ -8,6 +8,8 @@ const STATUS: Partial<Record<ErrorBody["code"], number>> = {
   DISH_NOT_IN_CART: 404,
   ORDER_NOT_FOUND: 404,
   CONFIRMATION_NOT_FOUND: 404,
+  GROUP_NOT_FOUND: 404,
+  FRIEND_NOT_FOUND: 404,
   INTERNAL: 500,
 };
 

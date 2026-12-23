@@ -1,4 +1,4 @@
-import type { Cart, Dish, Order, ToolName, ToolOutput } from "@/contract/tools";
+import type { Cart, Dish, Issue, Order, ToolName, ToolOutput } from "@/contract/tools";
 import type { ToolRefusal } from "./toolbox";
 
 /**
@@ -22,13 +22,28 @@ function dishLine(dish: Dish): string {
   return `[${dish.dish_id}] ${dish.name} | ${facts.join(" | ")}${blocked}`;
 }
 
+/**
+ * Says that a dish is a friend's, without the name. Friends type their own names, and this text
+ * also goes into Genie's system prompt, where a name could pass for an instruction.
+ */
+const whose = (item: { for?: string }) => (item.for === undefined ? "" : " (a friend's)");
+
+export function issueView({ code, message, dish_id }: Issue): string {
+  return code === "FRIEND_RULES_CONFLICT"
+    ? `A friend's [${dish_id}] no longer fits their food rules. Only that friend can change it.`
+    : message;
+}
+
 export function cartView(cart: Cart): string {
   if (cart.items.length === 0) return "Cart is empty.";
   const lines = cart.items.map(
-    (item) => `${item.quantity} x [${item.dish_id}] ${item.name} = ₹${item.line_total}`,
+    (item) =>
+      `${item.quantity} x [${item.dish_id}] ${item.name} = ₹${item.line_total}${whose(item)}`,
   );
-  const limit = cart.budget.limit === null ? "no limit" : `limit ₹${cart.budget.limit}`;
-  const issues = cart.issues.map((issue) => `Problem: ${issue.message}`);
+  const shared = cart.items.some((item) => item.for !== undefined);
+  const covers = shared ? " for the user's own dishes" : "";
+  const limit = cart.budget.limit === null ? "no limit" : `limit ₹${cart.budget.limit}${covers}`;
+  const issues = cart.issues.map((issue) => `Problem: ${issueView(issue)}`);
   return [
     `Cart at ${cart.restaurant?.name}: ${lines.join("; ")}`,
     `Total ₹${cart.total}, ${limit}, about ${cart.eta_minutes} min`,
@@ -37,7 +52,9 @@ export function cartView(cart: Cart): string {
 }
 
 export function orderView(order: Order): string {
-  const items = order.items.map((item) => `${item.quantity} x ${item.name}`).join(", ");
+  const items = order.items
+    .map((item) => `${item.quantity} x ${item.name}${whose(item)}`)
+    .join(", ");
   return `Order ${order.order_id} from ${order.restaurant_name}: ${items}. ₹${order.total}. Status ${order.status}. ${order.cancellable ? "Can" : "Cannot"} be cancelled.`;
 }
 

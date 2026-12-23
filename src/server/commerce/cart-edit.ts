@@ -5,10 +5,11 @@ import type { DbExecutor } from "../db/client";
 import { cartItems, carts } from "../db/schema";
 import { type Profile, requireProfile } from "../identity/profiles";
 import { budgetViolation, parseCap, spendingLimit } from "./budget";
-import { type CartLine, type CartState, cartTotalPaise, loadCart, toCart } from "./cart";
+import { allLines, type CartLine, type CartState, cartTotalPaise, loadCart, toCart } from "./cart";
 import { type CatalogueEntry, requireDish } from "./catalogue";
 import type { CommerceContext } from "./context";
 import { checkEligibility, refusal } from "./eligibility";
+import { dropPicks } from "./friends";
 
 type EditArgs = ToolArgs<"add_to_cart">;
 
@@ -25,7 +26,7 @@ export async function addToCart(
     const target = await requireDish(tx, args.dish_id);
     // Version 0 is what a user without a cart is told, so the two mean the same.
     await tx.insert(carts).values({ userId: ctx.userId, version: 0 }).onConflictDoNothing();
-    const before = await loadCart(tx, ctx.userId, "update");
+    const before = await loadCart(tx, ctx, "update");
     const isTheCartTheySaw = (ctx.cartVersion ?? before.version) === before.version;
     const allowed = isTheCartTheySaw
       ? args
@@ -61,7 +62,8 @@ function applyEdit(
   }
 
   const kept = cart.lines.filter((line) => line.dish.id !== replacedId || replacedId === dish.id);
-  const switching = kept.length > 0 && cart.restaurant?.id !== restaurant.id;
+  const shared = cart.friendLines.length > 0;
+  const switching = (kept.length > 0 || shared) && cart.restaurant?.id !== restaurant.id;
   if (switching && !args.replace_cart) throw differentRestaurant(cart, restaurant);
   if (quantity > MAX_QUANTITY_PER_DISH) {
     throw new CommerceError(
@@ -72,9 +74,17 @@ function applyEdit(
   }
 
   const lines = withQuantity(switching ? [] : kept, { dish, quantity });
+  const friendLines = switching ? [] : cart.friendLines;
   const version = cart.version + 1;
   if (lines.length === 0) {
-    return { version, restaurant: null, lines, capPaise: null, overBudgetAccepted: false };
+    return {
+      version,
+      restaurant: shared ? cart.restaurant : null,
+      lines,
+      friendLines,
+      capPaise: null,
+      overBudgetAccepted: false,
+    };
   }
 
   const inherited = switching ? null : cart.capPaise;
@@ -84,6 +94,7 @@ function applyEdit(
   const overBudget = budgetViolation(
     cartTotalPaise(lines),
     spendingLimit(profile.budgetPaise, capPaise),
+    friendLines.length > 0,
   );
   // Someone over their limit must be able to work their way back down.
   const onlyReduces = !grows && (quantity < current || replacedId !== undefined);
@@ -94,6 +105,7 @@ function applyEdit(
     version,
     restaurant,
     lines,
+    friendLines,
     capPaise,
     overBudgetAccepted: accepted || (overBudget !== null && args.allow_over_budget),
   };
@@ -115,17 +127,22 @@ function checkRequest(cart: CartState, args: EditArgs, current: number): void {
     replacedId && quantityOf(cart, replacedId) === 0 ? replacedId : null,
   ].find((id) => id !== null);
   if (missing) {
-    throw new CommerceError("DISH_NOT_IN_CART", `Dish ${missing} is not in the cart.`, {
-      dish_id: missing,
-      in_cart: cart.lines.map(({ dish }) => dish.id),
-    });
+    const friends = cart.friendLines.some(({ dish }) => dish.id === missing);
+    throw new CommerceError(
+      "DISH_NOT_IN_CART",
+      friends
+        ? `Dish ${missing} was picked by a friend, so only they can change it. The host can remove them from the group.`
+        : `Dish ${missing} is not in the cart.`,
+      { dish_id: missing, in_cart: cart.lines.map(({ dish }) => dish.id) },
+    );
   }
 }
 
 function differentRestaurant(cart: CartState, requested: CatalogueEntry["restaurant"]) {
+  const friendsToo = cart.friendLines.length > 0 ? ", friends' dishes included," : "";
   return new CommerceError(
     "DIFFERENT_RESTAURANT",
-    `The cart has dishes from ${cart.restaurant?.name}, and one order covers one restaurant. Adding this means emptying the cart and starting again at ${requested.name}.`,
+    `The cart has dishes from ${cart.restaurant?.name}, and one order covers one restaurant. Adding this means emptying the cart${friendsToo} and starting again at ${requested.name}.`,
     {
       cart_restaurant_id: cart.restaurant?.id ?? null,
       cart_restaurant_name: cart.restaurant?.name ?? null,
@@ -156,6 +173,7 @@ async function saveCart(tx: DbExecutor, ctx: CommerceContext, cart: CartState): 
       updatedAt: ctx.now(),
     })
     .where(eq(carts.userId, userId));
+  if (cart.friendLines.length === 0) await dropPicks(tx, userId);
 
   const kept = cart.lines.map(({ dish }) => dish.id);
   await tx
@@ -181,6 +199,7 @@ export async function clearCart(
     version: version + 1,
     restaurant: null,
     lines: [],
+    friendLines: [],
     capPaise: null,
     overBudgetAccepted: false,
   });
@@ -195,7 +214,7 @@ function describeChange(
   const [was, is] = [quantityOf(before, dish.id), quantityOf(after, dish.id)];
   const replaced = before.lines.find((line) => line.dish.id === args.replace_dish_id);
 
-  const swappedOnlyDish = replaced !== undefined && before.lines.length === 1;
+  const swappedOnlyDish = replaced !== undefined && allLines(before).length === 1;
   if (before.restaurant && before.restaurant.id !== restaurant.id && !swappedOnlyDish) {
     const limit = before.capPaise === null ? "" : " and its spending limit";
     return `Cleared the ${before.restaurant.name} cart${limit}, then added ${is} x ${dish.name}.`;
@@ -204,7 +223,7 @@ function describeChange(
     return `Swapped ${replaced.quantity} x ${replaced.dish.name} for ${is} x ${dish.name}.`;
   }
   if (is === 0) {
-    return `Removed ${dish.name}${after.lines.length === 0 ? ", so the cart is now empty" : ""}.`;
+    return `Removed ${dish.name}${allLines(after).length === 0 ? ", so the cart is now empty" : ""}.`;
   }
   if (was === 0) return `Added ${is} x ${dish.name}.`;
   return was === is ? `${dish.name} stays at ${is}.` : `Changed ${dish.name} from ${was} to ${is}.`;

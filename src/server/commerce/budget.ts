@@ -22,12 +22,20 @@ export function overBy(totalPaise: number, { limitPaise }: SpendingLimit): numbe
   return limitPaise === null ? 0 : Math.max(0, totalPaise - limitPaise);
 }
 
-export function budgetViolation(totalPaise: number, limit: SpendingLimit): Violation | null {
+/** In a shared cart the limit covers the host's own dishes, so the sentence has to say so. */
+export function budgetViolation(
+  totalPaise: number,
+  limit: SpendingLimit,
+  shared = false,
+): Violation | null {
   const over = overBy(totalPaise, limit);
   if (limit.limitPaise === null || over === 0) return null;
+  const sum = shared
+    ? `Your own dishes come to ${formatRupees(totalPaise)}, which`
+    : `A total of ${formatRupees(totalPaise)}`;
   return {
     code: "BUDGET_EXCEEDED",
-    message: `A total of ${formatRupees(totalPaise)} is ${formatRupees(over)} over the ${formatRupees(limit.limitPaise)} limit. Choose less, or agree to go over it.`,
+    message: `${sum} is ${formatRupees(over)} over the ${formatRupees(limit.limitPaise)} limit. Choose less, or agree to go over it.`,
     dish_id: null,
     details: {
       total: paiseToRupees(totalPaise),

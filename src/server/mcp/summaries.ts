@@ -34,7 +34,7 @@ function dishLine(dish: Dish): string {
 }
 
 function itemLine(item: Order["items"][number]): string {
-  return `- ${item.quantity} x ${item.dish_id} ${item.name}: ${money(item.line_total)}`;
+  return `- ${item.quantity} x ${item.dish_id} ${item.name}: ${money(item.line_total)}${item.for === undefined ? "" : ` (for ${JSON.stringify(item.for)})`}`;
 }
 
 function searchSummary(result: ToolOutput<"search_restaurants">): string {
@@ -56,13 +56,14 @@ function searchSummary(result: ToolOutput<"search_restaurants">): string {
 
 function cartSummary(cart: Cart): string {
   const { limit, over_by } = cart.budget;
+  const shared = cart.items.some((item) => item.for !== undefined);
   return lines(
     cart.restaurant ? `Cart from ${restaurantLine(cart.restaurant)}` : null,
     ...cart.items.map(itemLine),
     cart.restaurant ? `Total ${money(cart.total)}, about ${cart.eta_minutes} min.` : null,
     limit === null
       ? null
-      : `Limit ${money(limit)}${over_by > 0 ? `, over by ${money(over_by)}` : ""}.`,
+      : `Limit ${money(limit)}${shared ? " for the user's own dishes" : ""}${over_by > 0 ? `, over by ${money(over_by)}` : ""}.`,
     ...cart.issues.map((issue) => `Problem: ${issue.code}. ${issue.message}`),
     ...warningLines(cart.warnings),
   );

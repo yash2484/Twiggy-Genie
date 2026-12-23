@@ -37,7 +37,7 @@ import { DishRefs, type KnownDishes } from "./dish-refs";
 import { describeSituation, RULES } from "./instructions";
 import { LINES, readLanguage } from "./lines";
 import { listNotes, saveNote, usualDishes } from "./memory";
-import { refusalView, resultView } from "./model-view";
+import { issueView, refusalView, resultView } from "./model-view";
 import type { GenieModel } from "./models";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
 import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
@@ -624,7 +624,7 @@ class Turn {
       this.#setCart(cart.output);
       this.reply.ticket({ kind: "cart", cart: cart.output });
     }
-    const issues = cart.ok ? cart.output.issues.map((issue) => issue.message) : [];
+    const issues = cart.ok ? cart.output.issues.map(issueView) : [];
     return [
       `Saved. Now refused: ${saved.allergens.join(", ") || "nothing"}. Tell them it is on their profile.`,
       saved.unverifiableAllergens.length > 0 &&
