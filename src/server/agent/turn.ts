@@ -52,7 +52,7 @@ import {
   withoutPermissions,
 } from "./pending";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
-import { raisedLimit, withoutLimit } from "./stated-limit";
+import { raisedLimit } from "./stated-limit";
 import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
 import type { CallOptions, Toolbox, ToolResult } from "./toolbox";
 import type { weatherIn } from "./weather";
@@ -282,8 +282,9 @@ class Turn {
       const cart = await this.deps.toolbox.call("view_cart", {});
       if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
       const { total, limit } = overruns(edits, [], cart.output, facts);
-      // No limit on the whole ticket was broken, so the question was about the price of a dish.
-      const aboutDishes = per === "dish" || limit === null;
+      // "Make it 200" is about whatever the question was about. With no limit on the whole ticket
+      // broken, that is the price of a dish.
+      const aboutDishes = per === "dish" || (per === "same" && limit === null);
       const fits = aboutDishes
         ? edits.every(({ dish_id }) => (facts.get(dish_id)?.price ?? 0) <= rupees)
         : total <= rupees;
@@ -294,11 +295,7 @@ class Turn {
       return read(`yes ${rest}`, held);
     }
 
-    const answer = read(text);
-    if (answer.reply !== "other") return answer;
-    // The price in "yes, and a drink under 100" is about the drink, and says nothing about the yes.
-    const bare = read(withoutLimit(text));
-    return bare.reply === "yes_and_more" ? bare : answer;
+    return read(text);
   }
 
   /**

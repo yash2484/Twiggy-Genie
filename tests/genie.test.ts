@@ -1022,6 +1022,15 @@ describe("a limit the user changes", () => {
     expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
   });
 
+  it("holds the whole ticket to a budget given in answer to a dish's price", async () => {
+    const { customer, chat, ticket, bowl, brownie } = await atTheSaladBar();
+    await customer.call("add_to_cart", { dish_id: bowl });
+    await chat.send("a dessert under 150", [add(brownie), { say: "Rich." }]);
+    const reply = await chat.send("my budget is 400", [add(brownie), { say: "Rich." }]);
+    expect(reply.says).toContain("would bring it to ₹522, which is ₹122 over your ₹400 limit");
+    expect(await ticket()).toEqual({ [BOWL]: 1 });
+  });
+
   it("does not settle it when the new limit is still too low", async () => {
     const { chat, ticket, salad, chaat } = await askedAboutTwo();
     const reply = await chat.send("make it 900", [addAll(salad, chaat), { say: "Both." }]);

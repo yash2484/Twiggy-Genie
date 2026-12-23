@@ -164,10 +164,12 @@ export function raisedLimit(text: string): (StatedLimit & { rest: string }) | nu
   return null;
 }
 
-/** "Yes, and a drink under 100" without the price, so that what is left can be read as a reply. */
-export function withoutLimit(text: string): string {
+/** Stands for "under 100", for code that cares where a limit is said and not how much it is. */
+export const LIMIT_MARK = "limitmark";
+
+export function markLimits(text: string): string {
   return LIMITS.reduce(
-    (left, pattern) => left.replace(pattern, (...match) => match.at(-1).rest),
+    (left, pattern) => left.replace(pattern, (...match) => ` ${LIMIT_MARK} ${match.at(-1).rest}`),
     inWesternDigits(text),
   );
 }

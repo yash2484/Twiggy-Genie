@@ -50,6 +50,8 @@ This applies to questions about the ticket. Placing an order still needs a bare 
 | "its alright", "great"                                                                | Unclear. Code asks the same thing in fewer words, and takes the same answer to that as a yes                  |
 | "ok add a lighter one", "yes add a coke", "is it spicy?"                              | Something else. The model answers, and nothing is agreed. The coke could be instead of what Genie asked about |
 
+When a reply could mean two things, code takes the one that adds less, or leaves it to the model. "No budget" is never a yes, and "get both under 400" asks to stay within the limit.
+
 A yes covers the dishes in the question and nothing else. What the user asks for on top is held to their limits like any other edit, so it can lead to a question of its own. The model is told what code has just added. If it adds one of those dishes again, code refuses, because the user would get two.
 
 "Shall I empty it and start again?" is stricter, because a wrong yes throws dishes away. "Add it too" wants both restaurants, so Genie asks again. Only a plain yes or the question's own words, such as "yes, empty it", will do.

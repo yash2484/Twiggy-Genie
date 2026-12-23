@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { raisedLimit, statedLimit, withoutLimit } from "./stated-limit";
+import { LIMIT_MARK, markLimits, raisedLimit, statedLimit } from "./stated-limit";
 
 describe("statedLimit", () => {
   it.each([
@@ -41,8 +41,8 @@ describe("statedLimit", () => {
       "and add both",
     );
     expect(raisedLimit("dinner under 500")).toBeNull();
-    expect(withoutLimit("yes, and a drink under 100").trim()).toBe("yes, and a drink");
-    expect(withoutLimit("yes, and a drink")).toBe("yes, and a drink");
+    expect(markLimits("yes, and a drink under 100")).toBe(`yes, and a drink  ${LIMIT_MARK} `);
+    expect(markLimits("yes, and a drink")).toBe("yes, and a drink");
   });
 
   it("takes a search for every dish below a price as a price for each", () => {

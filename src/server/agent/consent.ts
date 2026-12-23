@@ -1,3 +1,5 @@
+import { LIMIT_MARK, markLimits } from "./stated-limit";
+
 /**
  * Reads a reply to a question Genie has open, such as "place this order for ₹272?".
  *
@@ -224,6 +226,7 @@ type Part =
   | "soft"
   | "hedge"
   | "agree"
+  | "lift"
   | "more"
   | "amount"
   | "only"
@@ -237,6 +240,7 @@ type Part =
   | "also"
   | "too"
   | "there"
+  | "price"
   | "filler";
 
 /** Verbs that follow a dish: "ek coke bhi daal do". There they ask for it and agree to nothing. */
@@ -299,6 +303,9 @@ const APPROVAL: Record<Part, string[]> = {
     "works for me",
     "fine by me",
     ...["ok", "okay", "fine"].flatMap((so) => [`${so} with me`, `thats ${so} with me`]),
+  ],
+  // These agree to go over the limit, and to nothing else.
+  lift: [
     "go over",
     "go over the limit",
     "go over budget",
@@ -316,10 +323,8 @@ const APPROVAL: Record<Part, string[]> = {
       ),
       ...["", "the ", "my "].map((the) => `${the}${limit} doesnt matter`),
       `remove the ${limit}`,
-      `no ${limit}`,
       `${limit} chhodo`,
       `${limit} chodo`,
-      `${limit} rehne do`,
     ]),
   ],
   more: ["something to drink", "something to eat"],
@@ -378,18 +383,21 @@ const APPROVAL: Record<Part, string[]> = {
     "सारे",
   ],
   each: ["one of each", "one each", "1 of each", "ek ek", "एक एक"],
-  joiner: ["and", "and also", "plus", "aur", "aur bhi", "और"],
+  joiner: ["and", "plus", "aur", "और"],
   also: ["also"],
   too: ["too", "as well", "bhi", "भी"],
   there: ["cart", "ticket", "order"].flatMap((it) =>
     ["to", "on", "in"].flatMap((on) => [`${on} the ${it}`, `${on} my ${it}`]),
   ),
+  price: [LIMIT_MARK],
   filler: [
     ...POLITE,
     "anyway",
     "any way",
     "still",
     "then",
+    "phir",
+    "fir",
     "phir bhi",
     "fir bhi",
     "for me",
@@ -489,6 +497,9 @@ function dishNamed(words: string[], asked: AskedDish[]): number | null {
   return fits.length === 1 ? (fits[0] ?? null) : null;
 }
 
+const NAMES_THEM: Part[] = ["both", "all", "each"];
+const REFERS_BACK: Part[] = ["it", ...NAMES_THEM];
+
 interface Reading {
   parts: Set<Part>;
   /** The dishes of the question that the reply names. */
@@ -501,7 +512,9 @@ interface Reading {
 function read(tokens: string[], asked: AskedDish[]): Reading | null {
   const parts = new Set<Part>();
   const named = new Set<number>();
+  const inQuestion = new Set(asked.flatMap(({ name }) => tokenize(name)));
   let onTop = false;
+  let newDish = false;
   let previous: Part | undefined;
   const more = (too: boolean) => {
     onTop ||= too || (!parts.has("more") && (parts.has("joiner") || parts.has("also")));
@@ -509,6 +522,8 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
     previous = "more";
   };
   for (let i = 0; i < tokens.length; ) {
+    // "Ok so add it". At the end, "ok so" trails off.
+    if (tokens[i] === "so" && i < tokens.length - 1) i++;
     const known = phraseAt(tokens, i);
     if (known) {
       i += known.words.length;
@@ -518,11 +533,16 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
       } else if (known.part === "too") {
         if (previous === "more") onTop = true;
         parts.add("too");
+      } else if (known.part === "price") {
+        // "A drink under 100" is one more dish. "Both under 400" wants to stay within the limit, and
+        // so may "the salad and the soup under 400".
+        if (previous !== "more" || !newDish) return null;
       } else if (known.part === "more") {
         more(false);
       } else {
-        previous = known.part;
-        parts.add(previous);
+        // "Yes and also" still waits for something, as "yes and" does.
+        if (known.part !== "also" || previous !== "joiner") previous = known.part;
+        parts.add(known.part);
       }
       continue;
     }
@@ -530,16 +550,21 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
     if (!dish) return null;
     const index = dishNamed(dish.words, asked);
     if (index === null) {
-      if (!dish.wanted) return null;
+      newDish = dish.determiner !== undefined && dish.determiner !== "the";
+      // "That nice salad too" may well be the salad in the question.
+      if (!dish.wanted || (!newDish && dish.words.some((word) => inQuestion.has(word))))
+        return null;
+      newDish ||= named.size === 0 && !REFERS_BACK.some((part) => parts.has(part));
       more(dish.too);
     } else {
       // "Another salad" and "two salads" want more of it than the question offered.
       const oneOrThe = dish.determiner === undefined || THE_ONE.has(dish.determiner);
       if (!oneOrThe || (dish.determiner !== "the" && asked[index]?.quantity !== 1)) return null;
-      // "Yes, and the salad" says yes to all of it, salad included. "Go ahead and add the salad"
-      // picks the salad.
-      const stressed = previous === "joiner" || previous === "also";
-      if (!stressed || named.size > 0) named.add(index);
+      // "Yes, and the salad" may mean all of it, or only the salad.
+      const asked1 = asked.length === 1;
+      const says = dish.verb || parts.has("add") || parts.has("ask");
+      if (!says && !asked1 && named.size === 0 && previous === "joiner") return null;
+      named.add(index);
       if (dish.verb) parts.add("add");
       previous = "it";
     }
@@ -557,9 +582,6 @@ const START_AGAIN =
 
 const ONLY_THUMBS_UP = /^\s*(?:(?:👍|👌|✅|✔)\p{Emoji_Modifier}?\uFE0F?\s*)+$/u;
 
-const NAMES_THEM: Part[] = ["both", "all", "each"];
-const REFERS_BACK: Part[] = ["it", ...NAMES_THEM];
-
 /** Whether "both" or "one of each" means exactly the dishes in the question. */
 const MEANS_THEM_ALL: [Part, (asked: AskedDish[]) => boolean][] = [
   ["both", (asked) => asked.length === 2 || (asked.length === 1 && asked[0]?.quantity === 2)],
@@ -571,7 +593,8 @@ function approvalOf({ parts, named, onTop }: Reading, asked: AskedDish[]): Appro
   const hasAny = (any: Part[]) => any.some((part) => parts.has(part));
   const verb = hasAny(["add", "ask"]);
   // "Add it" agrees to what was asked. "Add a coke" does not.
-  const agreed = parts.has("agree") || (verb && (hasAny(REFERS_BACK) || named.size > 0));
+  const agrees = hasAny(["agree", "lift"]);
+  const agreed = agrees || (verb && (hasAny(REFERS_BACK) || named.size > 0));
   const other = { reply: "other" } as const;
 
   if (parts.has("only")) {
@@ -590,7 +613,7 @@ function approvalOf({ parts, named, onTop }: Reading, asked: AskedDish[]): Appro
   if (named.size > 0) return agreed ? { reply: "yes", ...only } : other;
   if (verb) return { reply: "yes" };
   // The question named the dishes, so "both please" answers it. "That" alone could mean anything.
-  const settled = parts.has("agree") || hasAny(NAMES_THEM);
+  const settled = agrees || hasAny(NAMES_THEM);
   if (settled && !parts.has("hedge")) return { reply: "yes" };
   return hasAny(["soft", "hedge"]) ? { reply: "unclear" } : other;
 }
@@ -608,7 +631,7 @@ function readParts(text: string, asked: AskedDish[]): Reply | Reading {
 
 /** Reads the answer to "add them anyway?" about these dishes. */
 export function readApproval(text: string, asked: AskedDish[]): Approval {
-  const reading = readParts(text, asked);
+  const reading = readParts(markLimits(text), asked);
   return typeof reading === "string" ? { reply: reading } : approvalOf(reading, asked);
 }
 
@@ -620,9 +643,9 @@ export function readStartAgain(text: string): Reply | "unclear" {
   const reading = readParts(text.replace(START_AGAIN, "yes"), []);
   if (typeof reading === "string") return reading;
   const { parts } = reading;
-  // "Yes, and that" may want both, like "add it too".
-  const onTop = parts.has("joiner") && parts.has("it");
-  const plain: Part[] = ["agree", "joiner", "add", "it"];
+  // "Yes, and that" may want both, like "add it too". "Yes, and add it" does not.
+  const onTop = parts.has("joiner") && parts.has("it") && !parts.has("add") && !parts.has("ask");
+  const plain: Part[] = ["agree", "joiner", "add", "ask", "it"];
   const toThePoint = [...parts].every((part) => plain.includes(part));
   if (parts.has("agree") && toThePoint && !onTop) return "yes";
   return parts.has("more") || parts.has("amount") || parts.has("only") ? "other" : "unclear";

@@ -347,14 +347,27 @@ describe("readApproval", () => {
     ["its okay to go over", { reply: "yes" }],
     ["yes only", { reply: "other" }],
     ["only add the chaat", { reply: "yes", only: [1] }],
-    ["yes, and the salad", { reply: "yes" }],
-    ["yes, and the salad too", { reply: "yes" }],
+    // Yes to both, or to the salad only? The model can ask.
+    ["yes, and the salad", { reply: "other" }],
+    ["forget the limit and the salad", { reply: "other" }],
+    ["limit chhodo aur salad daal do", { reply: "yes", only: [0] }],
+    ["budget chhodo aur salad add kar do", { reply: "yes", only: [0] }],
+    ["theek hai aur salad daal do", { reply: "yes", only: [0] }],
+    ["add also the salad", { reply: "yes", only: [0] }],
+    ["haan phir chaat bhi daal do", { reply: "yes", only: [1] }],
+    ["ok so add both", { reply: "yes" }],
+    ["sure that nice salad too", { reply: "other" }],
+    ["yes, and a paneer salad too", { reply: "yes_and_more" }],
+    ["add it and a lassi under 100", { reply: "yes_and_more" }],
+    ["yes add the salad and the soup under 400", { reply: "other" }],
+    ["yes, and a drink under 100", { reply: "yes_and_more" }],
+    ["haan aur ek lassi bhi 100 ke andar", { reply: "yes_and_more" }],
     ["and the salad", { reply: "other" }],
     ["go ahead and add the salad", { reply: "yes", only: [0] }],
     ["yes go ahead and add the salad and the chaat", { reply: "yes", only: [0, 1] }],
     ["go over the limit and add the chaat", { reply: "yes", only: [1] }],
     ["remove the limit, add both", { reply: "yes" }],
-    ["no limit, add both", { reply: "yes" }],
+    ["no limit, add both", { reply: "other" }],
     ["yes add another salad", { reply: "other" }],
     ["yes add both the salad and the chaat", { reply: "yes", only: [0, 1] }],
     ["just the salad then", { reply: "other" }],
@@ -371,6 +384,25 @@ describe("readApproval", () => {
   it.each(["go ahead and add the lassi", "yes and the lassi", "yes add the lassi"])(
     "takes %j as a yes to the one dish in the question",
     (text) => expect(readApproval(text, [{ name: "Mango Lassi", quantity: 1 }]).reply).toBe("yes"),
+  );
+
+  // They want to stay within the limit, or have no money for it.
+  it.each([
+    "get everything under 400",
+    "get it all under 400",
+    "get both under 400",
+    "put everything under 400",
+    "get them all within 400",
+    "add it, under 400",
+    "yes, under 400",
+    "yes, under 400, and a coke",
+    "dono 400 ke andar daal do",
+    "no budget yaar",
+    "no budget",
+    "no, budget",
+    "budget rehne do",
+  ])("does not go over the limit on %j", (text) =>
+    expect(["no", "other"]).toEqual(expect.arrayContaining(read(text))),
   );
 
   it("does not guess between two dishes that share the name", () => {
@@ -402,8 +434,21 @@ describe("readApproval", () => {
     if (text !== "yes") expect(read(text)).toEqual(always("other"));
   });
 
-  it("takes the dish it names with a yes as a yes to starting again", () =>
-    expect(readStartAgain("yes add it")).toBe("yes"));
+  it.each([
+    "yes add it",
+    "yes, empty it and add that",
+    "go ahead and add it",
+    "yes and add it",
+    "empty it and add it",
+    "khali kar do aur ye daal do",
+  ])("takes %j as a yes to starting again with the new dish", (text) =>
+    expect(readStartAgain(text)).toBe("yes"),
+  );
+
+  it.each(["forget the limit", "go over the limit", "remove the limit, add it"])(
+    "does not empty a ticket on %j, which is about a limit",
+    (text) => expect(readStartAgain(text)).not.toBe("yes"),
+  );
 
   // They may want both dishes, and a yes would throw the first one away.
   it.each([
@@ -416,6 +461,7 @@ describe("readApproval", () => {
     "yes add it to my ticket",
     "yes add both",
     "yes and that",
+    "yes and also add it",
     "haan aur ye",
   ])("asks again before it empties a ticket on %j", (text) =>
     expect(readStartAgain(text)).toBe("unclear"),
@@ -488,6 +534,25 @@ describe("ordinary sentences about a salad and a chaat", () => {
   it("agree to one", () => {
     const one = [" the salad", " salad", " only the salad", " the quinoa salad", " the salad one"];
     expect(Object.keys(readings(sentences(starts, verbs, one)))).toEqual(["yes 0"]);
+  });
+
+  it("agree to one in Hinglish, whatever comes before it", () => {
+    const before = [
+      "",
+      "haan ",
+      "theek hai aur ",
+      "limit chhodo aur ",
+      "budget chhodo, ",
+      "ok phir ",
+    ];
+    const one = ["salad daal do", "salad add kar do", "sirf salad daal do", "salad bhi daal do"];
+    expect(Object.keys(readings(sentences(before, one)))).toEqual(["yes 0"]);
+  });
+
+  it("agree to nothing when they want to stay within the limit", () => {
+    const dishes = [" it", " both", " everything", " the salad", " the salad and the chaat"];
+    const within = [" under 400", " within 400", " 400 ke andar", " in my budget", " for less"];
+    expect(Object.keys(readings(sentences(starts, verbs, dishes, within)))).toEqual(["other"]);
   });
 
   it("agree to nothing when they refuse, wait or want something else", () => {
