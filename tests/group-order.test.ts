@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LINES } from "@/server/agent/lines";
 import { usualDishes } from "@/server/agent/memory";
 import { cartView } from "@/server/agent/model-view";
@@ -159,15 +159,24 @@ describe("a yes in a group", () => {
 describe("a pick racing the host's order", () => {
   /** Holds the cart's lock until both are waiting, so `first` is certain to go first. */
   async function inOrder(host: Customer, first: () => Promise<unknown>, second: typeof first) {
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+    const waiting = (count: number) =>
+      vi.waitFor(
+        async () => {
+          const { rows } = await db.execute(
+            sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          expect(rows).toHaveLength(count);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
     let both: Promise<PromiseSettledResult<unknown>[]> | undefined;
     await db.transaction(async (tx) => {
       await tx.select().from(carts).where(eq(carts.userId, host.userId)).for("update");
       const one = first();
       const settled = Promise.allSettled([one]);
-      await settle();
+      await waiting(1);
       both = Promise.all([settled, Promise.allSettled([second()])]).then((all) => all.flat());
-      await settle();
+      await waiting(2);
     });
     return (await both) as [PromiseSettledResult<unknown>, PromiseSettledResult<unknown>];
   }

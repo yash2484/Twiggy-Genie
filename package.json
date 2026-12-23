@@ -24,7 +24,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/db/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
-    "db:demo": "tsx --env-file-if-exists=.env.local scripts/db/demo-users.ts"
+    "db:demo": "tsx --env-file-if-exists=.env.local scripts/db/demo-users.ts",
+    "photos:build": "tsx scripts/photos/build.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.127",
@@ -52,6 +53,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",

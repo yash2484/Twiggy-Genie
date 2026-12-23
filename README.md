@@ -133,6 +133,8 @@ The [conformance suite](tests/conformance/README.md) was written by an agent tha
 
 Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Only the public coordinates of the city centre are sent to it. Restaurants and dishes come from the supplied dataset in `data/`.
 
+Dish photos come from Wikimedia Commons under CC0, CC BY and CC BY-SA, plus public domain works, and each keeps its own terms. The app credits every one at `/credits`. They show the kind of dish, not a particular kitchen's plate. `npm run photos:build` rebuilds them from `scripts/photos/manifest.json`.
+
 ## How AI was used
 
 Claude Code built this with Yash directing it. Yash chose the stack and the order of work and approved the scope.

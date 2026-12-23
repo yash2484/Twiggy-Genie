@@ -5,6 +5,7 @@ import type { JoinedGroup } from "@/contract/group";
 import type { Dish } from "@/contract/tools";
 import { Button } from "../ui/button";
 import { DishRowSkeleton, Skeleton } from "../ui/skeleton";
+import { PhotoNote } from "./photo-note";
 
 /** One restaurant's menu: what the reader can order, then what they cannot and why. */
 export function MenuBody({
@@ -73,6 +74,7 @@ export function MenuBody({
           {showBlocked && list(blocked)}
         </section>
       )}
+      <PhotoNote />
     </>
   );
 }

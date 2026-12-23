@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/client/auth-client";
 import { useProfile } from "@/client/profile-context";
@@ -35,6 +36,14 @@ export function ProfilePanel({ returnTo }: { returnTo: string }) {
         <Button variant="secondary" onClick={signOut}>
           Sign out
         </Button>
+        <p className="mt-6">
+          <Link
+            href="/credits"
+            className="inline-flex min-h-11 items-center rounded-control text-ink-soft text-sm underline underline-offset-4 hover:text-ink"
+          >
+            Photo credits
+          </Link>
+        </p>
       </div>
     </div>
   );
