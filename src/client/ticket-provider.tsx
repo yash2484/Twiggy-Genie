@@ -30,6 +30,8 @@ interface TicketContextValue {
   applyCart: (cart: Cart) => void;
   applyQuote: (quote: Quote) => void;
   applyOrder: (order: Order) => void;
+  /** Nobody can tell whether the quote became an order. Its button stays, because asking again is safe. */
+  doubtQuote: () => void;
   /** Puts an order in front because the user asked to see it, which on a phone opens the sheet. */
   showOrder: (order: Order) => void;
   /** Goes up each time the user asks to see the ticket. */
@@ -116,6 +118,13 @@ export function TicketProvider({
     [applyOrder],
   );
 
+  const doubtQuote = useCallback(() => {
+    setProblem(
+      "We lost the connection and cannot tell whether that went through. Check Orders before trying again.",
+    );
+    void queryClient.invalidateQueries({ queryKey: ["orders"] });
+  }, [queryClient]);
+
   // A lapsed quote would only be refused, so take the button away when its time is up.
   useEffect(() => {
     if (!quote) return;
@@ -152,9 +161,7 @@ export function TicketProvider({
           void queryClient.invalidateQueries({ queryKey: CART_KEY });
           return;
         case "unknown":
-          setProblem(
-            "We lost the connection and cannot tell whether that went through. Check Orders before trying again.",
-          );
+          return doubtQuote();
       }
     },
     onError: (error) => setProblem(error.message),
@@ -235,6 +242,7 @@ export function TicketProvider({
         applyCart,
         applyQuote,
         applyOrder,
+        doubtQuote,
         showOrder,
       }}
     >

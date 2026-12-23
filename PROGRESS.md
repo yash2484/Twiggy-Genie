@@ -4,15 +4,29 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                                                                  |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d444b5d`                                                                                           |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d444b5d`                                                                                              |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d444b5d`. The live HTTPS run needs a deployment                                                       |
-| 3. Genie                          | **INCONCLUSIVE**  | The sixth check found an allergy that could be lost. Fixed, waiting for the seventh. Never run with a real model |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                                                     |
+| Phase                             | Gate              | What is missing                                                               |
+| --------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                        |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                           |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                    |
+| 3. Genie                          | **INCONCLUSIVE**  | Nothing blocks at `d6a9c4a`, with a stand-in model. Never run with a real one |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                  |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 23 Dec 2026: seventh independent check, of `d6a9c4a`
+
+A new Opus 5.6. Verdict: **ready to merge**, with nothing that blocks. It ran 104 allergy conversations, 18 faults while storing a reply, 90 sentences about cancelling and 1,525 allergy phrases, removed 15 tables one at a time, and ran every suite. Two of its rules still broke when two things failed at once. Those and the other small findings are fixed on `fix/seventh-check`, so PR 1 stays at the revision that was checked.
+
+| Found                                                                                                      | Severity | Now                                                                    |
+| ---------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------- |
+| If the first model was cut off while saving an allergy and a second model took over, the warning was lost  | Medium   | It stays                                                               |
+| After a lost answer the pink slip could say "Nothing has been ordered yet" about an order that existed     | Low      | It says that nobody can tell, also when the question was asked in chat |
+| On the ticket, a lost first yes led to a sentence about "the second id"                                    | Low      | It says what happened and what to do                                   |
+| An allergy the model saved as a taste note gave no warning                                                 | Low      | Such a note is refused, and Genie warns unless the allergy is saved    |
+| Genie could say an answer "will not count" when it did                                                     | Low      | It says that the question may not have been saved                      |
+| "Has it shipped? if not cancel it" and two similar sentences did not offer the cancel tool                 | Low      | They do                                                                |
+| An allergy in a field the tool does not have is dropped, as in `{"allergens":["peanut"],"also":["mango"]}` | Low      | **Accepted.** The model is given the only field there is               |
 
 ## 22 Dec 2026: sixth independent check, of `d444b5d`
 

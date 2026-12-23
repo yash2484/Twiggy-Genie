@@ -50,6 +50,17 @@ describe("placeOrder", () => {
     expect(place).toHaveBeenCalledTimes(1);
   });
 
+  it("speaks to a person when the first of two yeses got lost", async () => {
+    const used = new ApiError(409, "CONFIRMATION_USED", "Confirm with the second id.", {
+      order_id: null,
+    });
+    const place = vi.fn().mockRejectedValueOnce(lost).mockRejectedValueOnce(used);
+    const result = await placeOrder("cnf_1", { place, order: vi.fn() });
+    expect(result).toMatchObject({ kind: "refused", code: "CONFIRMATION_USED" });
+    expect(result).toHaveProperty("message", expect.stringContaining("Nothing was ordered"));
+    expect(result).not.toHaveProperty("message", expect.stringContaining("id"));
+  });
+
   it("asks for the second yes instead of sending it", async () => {
     const second = quote(6, 2);
     const place = vi.fn().mockResolvedValue({
