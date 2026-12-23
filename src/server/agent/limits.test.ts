@@ -88,6 +88,7 @@ describe("the limits a chat has stated", () => {
     ["change the closest", ["dinner under 400", "a dessert under 150", "make it 200"], 400, 200],
     ["change the closest", ["dinner under 400", "a dessert under 150", "make it 500"], 500, 150],
     ["take a first one for the meal", ["my limit is 300"], 300, null],
+    ["take a plain one for the meal", ["a dessert under 150", "my limit is 400"], 400, 150],
     [
       "end with an order in the chat",
       ["dinner under 400", added, "yes", ["place_order"]],

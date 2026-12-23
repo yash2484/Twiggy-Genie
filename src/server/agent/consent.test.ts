@@ -397,6 +397,9 @@ describe("readApproval", () => {
     "yes, under 400",
     "yes, under 400, and a coke",
     "dono 400 ke andar daal do",
+    "yes and stay under 400",
+    "add both and stay within limits",
+    "never mind, budget",
     "no budget yaar",
     "no budget",
     "no, budget",
@@ -445,6 +448,15 @@ describe("readApproval", () => {
     expect(readStartAgain(text)).toBe("yes"),
   );
 
+  // They have a ticket ready to order. A yes would empty it, or put more on it.
+  it.each(["place the order", "order now", "place my order please", "order kar do", "place it"])(
+    "does not take %j as an answer about the ticket",
+    (text) => {
+      expect(readStartAgain(text)).toBe("other");
+      expect(read(text)).toEqual(always("other"));
+    },
+  );
+
   it.each(["forget the limit", "go over the limit", "remove the limit, add it"])(
     "does not empty a ticket on %j, which is about a limit",
     (text) => expect(readStartAgain(text)).not.toBe("yes"),
@@ -462,6 +474,7 @@ describe("readApproval", () => {
     "yes add both",
     "yes and that",
     "yes and also add it",
+    "yes, add this and that",
     "haan aur ye",
   ])("asks again before it empties a ticket on %j", (text) =>
     expect(readStartAgain(text)).toBe("unclear"),

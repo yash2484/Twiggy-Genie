@@ -1022,12 +1022,20 @@ describe("a limit the user changes", () => {
     expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
   });
 
-  it("holds the whole ticket to a budget given in answer to a dish's price", async () => {
+  it.each([
+    "my budget is 400",
+    "my limit is 400",
+    "limit 400 hai",
+    "i can go up to 400",
+    "no, my limit is 400",
+  ])("holds the whole ticket to %j in answer to a dish's price", async (text) => {
     const { customer, chat, ticket, bowl, brownie } = await atTheSaladBar();
     await customer.call("add_to_cart", { dish_id: bowl });
     await chat.send("a dessert under 150", [add(brownie), { say: "Rich." }]);
-    const reply = await chat.send("my budget is 400", [add(brownie), { say: "Rich." }]);
-    expect(reply.says).toContain("would bring it to ₹522, which is ₹122 over your ₹400 limit");
+    const reply = await chat.send(text, [add(brownie), { say: "Rich." }]);
+    // One of them is Hinglish, and so is its answer.
+    expect(reply.says).toMatch(/₹522.*₹400.*₹122|₹522.*₹122.*₹400/);
+    expect(reply.says).toMatch(/anyway\?|Phir bhi add kar doon\?/);
     expect(await ticket()).toEqual({ [BOWL]: 1 });
   });
 

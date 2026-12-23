@@ -27,7 +27,7 @@ Three mistakes. "Under 400" was about each dish, and Genie held the whole ticket
 
 Code reads the limit from the user's words. The model's own `max_total` counts only when code found no limit in them, or when they said something about a limit that code could not read, such as "a hundred more is ok".
 
-"Make it 500", "my limit is 1100 now" and "I meant 400 each" replace a limit. If the words do not say which one, it is the one closest to the new amount.
+"Make it 500" and "I meant 400 each" replace a limit. If the words do not say which one, it is the one closest to the new amount. "My limit is 1100" and "my budget is 400" are about everything they will pay, so they cover the whole ticket.
 
 `max_price` is checked only when a dish is new to the ticket. "Make it two" is about a dish they already accepted.
 
@@ -50,7 +50,7 @@ This applies to questions about the ticket. Placing an order still needs a bare 
 | "its alright", "great"                                                                | Unclear. Code asks the same thing in fewer words, and takes the same answer to that as a yes                  |
 | "ok add a lighter one", "yes add a coke", "is it spicy?"                              | Something else. The model answers, and nothing is agreed. The coke could be instead of what Genie asked about |
 
-When a reply could mean two things, code takes the one that adds less, or leaves it to the model. "No budget" is never a yes, and "get both under 400" asks to stay within the limit.
+When a reply could mean two things, code takes the one that adds less, or leaves it to the model. "No budget" is never a yes, "get both under 400" asks to stay within the limit, and "place the order" may mean the ticket as it is.
 
 A yes covers the dishes in the question and nothing else. What the user asks for on top is held to their limits like any other edit, so it can lead to a question of its own. The model is told what code has just added. If it adds one of those dishes again, code refuses, because the user would get two.
 

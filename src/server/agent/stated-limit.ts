@@ -113,22 +113,34 @@ const rupeesIn = ([, digits = "", k]: RegExpExecArray) =>
 
 const THE_LIMIT = "(?:(?:the|my|our) )?(?:limit|budget|लिमिट|बजट)";
 const DONE = "(?: (?:now|instead(?: of (?:₹|rs )?\\d+)?|hai|kardo|kar do|kar de|कर दो|है))*";
-const CHANGES = [
-  `(?:increase|raise|change|set|update|bump|move|extend|stretch) (?:${THE_LIMIT}|it|that) (?:up )?(?:to|at) ${AMOUNT}${MONEY}`,
-  `make (?:${THE_LIMIT}|it|that) (?:to )?${AMOUNT}${MONEY}`,
-  `${THE_LIMIT} (?:(?:is|to|at|of|ko|now) ){0,2}${AMOUNT}${MONEY}`,
-  `i can (?:go|spend|do|stretch) (?:up ?to |to )?${AMOUNT}${MONEY}`,
-  `(?:up ?to )?${AMOUNT}${MONEY} is (?:ok(?:ay)?|fine|good|alright|all right)`,
-  `${AMOUNT}${MONEY} (?:kardo|kar do|कर दो)`,
-  `${AMOUNT}${MONEY} (?:tak|तक) (?:chalega|chal jayega|the+k hai|thik hai|ok(?:ay)?|kardo|kar do|चलेगा|ठीक है|कर दो)`,
-  `i mean(?:t)? (?:${BEFORE} )?${AMOUNT}${MONEY}(?: ${A_DISH})?`,
-].map(
-  (change) =>
-    new RegExp(
-      String.raw`(?<![\p{L}\p{M}\d])${change.replaceAll(" ", String.raw`\s+`)}${DONE}(?![\p{L}\p{M}\d])`,
+const replacing = (per: "same" | "meal", ...patterns: string[]) =>
+  patterns.map((pattern) => ({
+    per,
+    words: new RegExp(
+      String.raw`(?<![\p{L}\p{M}\d])${pattern.replaceAll(" ", String.raw`\s+`)}${DONE.replaceAll(" ", String.raw`\s+`)}(?![\p{L}\p{M}\d])`,
       "iu",
     ),
-);
+  }));
+const CHANGES = [
+  ...replacing(
+    "same",
+    `(?:increase|raise|change|set|update|bump|move|extend|stretch) (?:${THE_LIMIT}|it|that) (?:up )?(?:to|at) ${AMOUNT}${MONEY}`,
+    `make (?:${THE_LIMIT}|it|that) (?:to )?${AMOUNT}${MONEY}`,
+  ),
+  // A limit of theirs, and not a change to the one in the question. It covers all they will pay.
+  ...replacing(
+    "meal",
+    `${THE_LIMIT} (?:(?:is|to|at|of|ko|now) ){0,2}${AMOUNT}${MONEY}`,
+    `i can (?:go|spend|do|stretch) (?:up ?to |to )?${AMOUNT}${MONEY}`,
+  ),
+  ...replacing(
+    "same",
+    `(?:up ?to )?${AMOUNT}${MONEY} is (?:ok(?:ay)?|fine|good|alright|all right)`,
+    `${AMOUNT}${MONEY} (?:kardo|kar do|कर दो)`,
+    `${AMOUNT}${MONEY} (?:tak|तक) (?:chalega|chal jayega|the+k hai|thik hai|ok(?:ay)?|kardo|kar do|चलेगा|ठीक है|कर दो)`,
+    `i mean(?:t)? (?:${BEFORE} )?${AMOUNT}${MONEY}(?: ${A_DISH})?`,
+  ),
+];
 /** "Make it 12" is a count. Only words such as "limit" make a small number a price. */
 const SMALLEST_WITHOUT_WORDS = 100;
 
@@ -145,7 +157,7 @@ const inWesternDigits = (text: string) =>
 export function raisedLimit(text: string): (StatedLimit & { rest: string }) | null {
   const plain = inWesternDigits(text);
   if (PER_PERSON.test(plain)) return null;
-  for (const change of CHANGES) {
+  for (const { per: unlessSaid, words: change } of CHANGES) {
     const match = change.exec(plain);
     if (!match) continue;
     const [words] = match;
@@ -158,7 +170,7 @@ export function raisedLimit(text: string): (StatedLimit & { rest: string }) | nu
     const aDish = new RegExp(`${A_DISH}$`, "iu").test(words) || DISH_AFTER.test(after);
     // "200 each for 4 people" is a price for each person.
     if (aDish && SOME_PEOPLE.test(plain)) return null;
-    const per = aDish ? "dish" : WHOLE_BILL.test(plain) ? "meal" : "same";
+    const per = aDish ? "dish" : WHOLE_BILL.test(plain) ? "meal" : unlessSaid;
     return { rupees, per, rest: `${plain.slice(0, match.index)} ${after}` };
   }
   return null;

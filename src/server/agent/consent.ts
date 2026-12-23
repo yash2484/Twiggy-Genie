@@ -319,8 +319,10 @@ const APPROVAL: Record<Part, string[]> = {
     ]),
     ...["limit", "budget"].flatMap((limit) => [
       ...["forget", "ignore", "never mind", "nevermind", "dont worry about"].flatMap((so) =>
-        ["", "the ", "my "].map((the) => `${so} ${the}${limit}`),
+        ["the ", "my "].map((the) => `${so} ${the}${limit}`),
       ),
+      `forget ${limit}`,
+      `ignore ${limit}`,
       ...["", "the ", "my "].map((the) => `${the}${limit} doesnt matter`),
       `remove the ${limit}`,
       `${limit} chhodo`,
@@ -435,7 +437,7 @@ const DETERMINERS = new Set(
 const NOT_A_DISH = new Set(
   [
     "no not dont nope nah never nothing none nahi nahin nai na mat but instead only just without",
-    "forget ignore avoid keep undo except remove cheaper less smaller anything else other different rather wait",
+    "forget ignore avoid keep stay stick respect limits undo except remove cheaper less smaller anything else other different rather wait",
     "hold stop cancel leave skip drop delete replace swap change switch later maybe if or unless",
     "lekin magar par agar sirf sasta kam kum hata hatao badal badlo chhodo chodo rehne rahne ruko",
     "नहीं नही ना मत लेकिन मगर पर सिर्फ सस्ता कम हटा हटाओ बदल रुको",
@@ -541,8 +543,12 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
         more(false);
       } else {
         // "Yes and also" still waits for something, as "yes and" does.
-        if (known.part !== "also" || previous !== "joiner") previous = known.part;
+        const joined = previous === "joiner";
+        if (known.part !== "also" || !joined) previous = known.part;
         parts.add(known.part);
+        // "Yes, and that" wants it on top, like "that too". "Yes, and add that" does not.
+        const verbAfter = AFTER_DISH_PHRASES.some(startsAt(tokens, i));
+        if (known.part === "it" && joined && !verbAfter) parts.add("too");
       }
       continue;
     }
@@ -561,9 +567,14 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
       const oneOrThe = dish.determiner === undefined || THE_ONE.has(dish.determiner);
       if (!oneOrThe || (dish.determiner !== "the" && asked[index]?.quantity !== 1)) return null;
       // "Yes, and the salad" may mean all of it, or only the salad.
-      const asked1 = asked.length === 1;
       const says = dish.verb || parts.has("add") || parts.has("ask");
-      if (!says && !asked1 && named.size === 0 && previous === "joiner") return null;
+      if (
+        !says &&
+        !(asked.length === 1 && parts.has("agree")) &&
+        named.size === 0 &&
+        previous === "joiner"
+      )
+        return null;
       named.add(index);
       if (dish.verb) parts.add("add");
       previous = "it";
@@ -618,8 +629,14 @@ function approvalOf({ parts, named, onTop }: Reading, asked: AskedDish[]): Appro
   return hasAny(["soft", "hedge"]) ? { reply: "unclear" } : other;
 }
 
+/** On its own, a yes to ordering the ticket as it is. The question was whether to change it. */
+const PLACES_THE_ORDER =
+  /(?<![\p{L}\p{M}])(?:(?:place|confirm) (?:the |my |an? )?order|(?:place|book) it|order (?:now|kar ?do|karo)|ऑर्डर कर दो)(?![\p{L}\p{M}])/iu;
+
 /** What any reply about the ticket comes down to, or the parts it is made of. */
 function readParts(text: string, asked: AskedDish[]): Reply | Reading {
+  const besides = text.replace(PLACES_THE_ORDER, " ");
+  if (besides !== text && readReply(tokenize(besides).join(" ")) !== "yes") return "other";
   const reply = readReply(text);
   if (reply !== "other") return reply;
   if (ONLY_THUMBS_UP.test(text)) return "yes";
@@ -643,11 +660,9 @@ export function readStartAgain(text: string): Reply | "unclear" {
   const reading = readParts(text.replace(START_AGAIN, "yes"), []);
   if (typeof reading === "string") return reading;
   const { parts } = reading;
-  // "Yes, and that" may want both, like "add it too". "Yes, and add it" does not.
-  const onTop = parts.has("joiner") && parts.has("it") && !parts.has("add") && !parts.has("ask");
   const plain: Part[] = ["agree", "joiner", "add", "ask", "it"];
   const toThePoint = [...parts].every((part) => plain.includes(part));
-  if (parts.has("agree") && toThePoint && !onTop) return "yes";
+  if (parts.has("agree") && toThePoint) return "yes";
   return parts.has("more") || parts.has("amount") || parts.has("only") ? "other" : "unclear";
 }
 
