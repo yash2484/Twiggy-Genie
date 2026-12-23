@@ -9,7 +9,7 @@ import { Ticket, type TicketState } from "../ticket/ticket";
 import { type Strip, TicketSheet } from "./ticket-sheet";
 
 function LiveTicket() {
-  const { cart, state, busy, problem, actions } = useTicket();
+  const { cart, state, busy, problem, unsure, actions } = useTicket();
   const group = useOpenGroup();
   const friends = group && {
     code: group.code,
@@ -26,6 +26,7 @@ function LiveTicket() {
       state={state}
       busy={busy}
       problem={problem}
+      unsure={unsure}
       {...actions}
       friends={
         <Friends
@@ -62,7 +63,8 @@ export function TicketAside({ children }: { children: ReactNode }) {
   );
 }
 
-function summary(state: TicketState, problem: string | null): Strip | null {
+function summary(state: TicketState, problem: string | null, unsure: boolean): Strip | null {
+  if (unsure) return { label: "Did your order go through?", amount: null };
   switch (state.kind) {
     case "empty":
       return problem === null ? null : { label: "About your last order", amount: null };
@@ -86,9 +88,9 @@ function summary(state: TicketState, problem: string | null): Strip | null {
 }
 
 export function TicketStrip() {
-  const { state, problem, reveals } = useTicket();
+  const { state, problem, unsure, reveals } = useTicket();
   return (
-    <TicketSheet strip={summary(state, problem)} reveals={reveals}>
+    <TicketSheet strip={summary(state, problem, unsure)} reveals={reveals}>
       <LiveTicket />
     </TicketSheet>
   );

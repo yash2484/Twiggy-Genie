@@ -131,11 +131,14 @@ export const orderSchema = z.object({
 
 export const RECONFIRM_REASONS = ["ABOVE_2000", "OVER_BUDGET"] as const;
 
+export const QUOTE_LIFETIME_MS = 10 * 60 * 1000;
+
 export const quoteSchema = z.object({
   confirmation_id: z.string(),
   stage: z
     .union([z.literal(1), z.literal(2)])
     .describe("2 means the user has said yes once and must say yes again"),
+  /** `QUOTE_LIFETIME_MS` after it was made. */
   expires_at: instant,
   expires_in_seconds: z.int().nonnegative(),
   restaurant: restaurantSchema,

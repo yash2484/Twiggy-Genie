@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useReducer,
   useState,
 } from "react";
 import type { TicketActions, TicketState } from "@/components/ticket/ticket";
@@ -16,6 +17,7 @@ import { ApiError, api } from "./api";
 import { CART_KEY, GROUP_KEY } from "./keys";
 import { placeOrder } from "./place-order";
 import { sameDishes } from "./same-dishes";
+import { emptyMemory, problemToShow, quoteInFront, remember } from "./ticket-memory";
 import { GROUP_POLL_MS, useOpenGroup } from "./use-group";
 import { orderKey, useLiveOrder } from "./use-live-order";
 
@@ -26,6 +28,8 @@ interface TicketContextValue {
   state: TicketState;
   busy: boolean;
   problem: string | null;
+  /** A yes may have become an order, and nobody can tell yet. */
+  unsure: boolean;
   actions: TicketActions;
   /** Resolves to the error when the server refuses, so the caller can offer a next step. */
   editCart: (edit: CartEdit) => Promise<ApiError | null>;
@@ -40,11 +44,6 @@ interface TicketContextValue {
   /** Goes up each time the user asks to see the ticket. */
   reveals: number;
 }
-
-/** Stays until an order or a new quote settles it. Editing the cart does not. */
-const UNSURE =
-  "We lost the connection and cannot tell whether that went through. Check Orders before trying again.";
-const unlessUnsure = (problem: string | null) => (problem === UNSURE ? problem : null);
 
 const TicketContext = createContext<TicketContextValue | null>(null);
 
@@ -66,18 +65,9 @@ export function TicketProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [quote, setQuote] = useState<Quote | null>(null);
-  /** Carts read before this say nothing new about the quote. */
-  const [checkedAt, setCheckedAt] = useState(0);
-  /** The user went back to the cart. The quote still counts until they change something. */
-  const [editing, setEditing] = useState(false);
-  const [voided, setVoided] = useState<{ total: number } | null>(null);
-  const [orderId, setOrderId] = useState(activeOrder?.order_id ?? null);
-  /** Set by anything that happens to an order, and cleared by anything that happens to the cart. */
-  const [orderInFront, setOrderInFront] = useState(false);
+  const [memory, tell] = useReducer(remember, activeOrder?.order_id ?? null, emptyMemory);
+  const { quote, doubt, checkedAt } = memory;
   const [reveals, setReveals] = useState(0);
-  const [problem, setProblem] = useState<string | null>(null);
-  const unsure = problem === UNSURE;
   /** An order was just placed from this cart, and we have not read what is left of it. */
   const [cartInDoubt, setCartInDoubt] = useState(false);
 
@@ -86,33 +76,24 @@ export function TicketProvider({
     queryKey: CART_KEY,
     queryFn: api.cart,
     // After a lost answer the next reading settles what happened, once the connection is back.
-    refetchInterval: group || (unsure && quote) ? GROUP_POLL_MS : false,
+    refetchInterval: group || doubt?.quote ? GROUP_POLL_MS : false,
   });
-  const order = useLiveOrder(orderId, activeOrder);
+  const order = useLiveOrder(memory.orderId, activeOrder);
 
   const applyCart = useCallback(
     async (next: Cart) => {
       // A poll that left before this edit would bring the old cart back.
       await queryClient.cancelQueries({ queryKey: CART_KEY });
       queryClient.setQueryData(CART_KEY, next);
-      setProblem(unlessUnsure);
-      setVoided(quote && next.items.length > 0 ? { total: quote.total } : null);
-      setQuote(null);
-      setEditing(false);
-      setOrderInFront(false);
+      tell({ type: "cart_edited", cartIsEmpty: next.items.length === 0 });
     },
-    [queryClient, quote],
+    [queryClient],
   );
 
   const applyQuote = useCallback(
     async (next: Quote) => {
       await queryClient.cancelQueries({ queryKey: CART_KEY });
-      setQuote(next);
-      setCheckedAt(Date.now());
-      setEditing(false);
-      setOrderInFront(false);
-      setVoided(null);
-      setProblem(null);
+      tell({ type: "quoted", quote: next, at: Date.now() });
     },
     [queryClient],
   );
@@ -120,11 +101,7 @@ export function TicketProvider({
   const applyOrder = useCallback(
     (next: Order) => {
       queryClient.setQueryData(orderKey(next.order_id), next);
-      setOrderId(next.order_id);
-      setOrderInFront(true);
-      setQuote(null);
-      setVoided(null);
-      setProblem(null);
+      tell({ type: "ordered", order: next });
       setCartInDoubt(true);
       void queryClient
         .invalidateQueries({ queryKey: CART_KEY })
@@ -143,25 +120,23 @@ export function TicketProvider({
     [applyOrder],
   );
 
-  const doubtQuote = useCallback(() => {
-    setProblem(UNSURE);
-    // Every reading can lead to another try, so a try must not lead straight to another reading.
-    if (!unsure) void queryClient.invalidateQueries({ queryKey: CART_KEY });
-    void queryClient.invalidateQueries({ queryKey: ["orders"] });
-  }, [queryClient, unsure]);
+  const unsure = doubt !== null;
+  const loseAnswer = useCallback(
+    (asked?: Quote) => {
+      tell({ type: "lost_answer", quote: asked });
+      // Every reading can lead to another try, so a try must not lead straight to another reading.
+      if (!unsure) void queryClient.invalidateQueries({ queryKey: CART_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+    [queryClient, unsure],
+  );
+  const doubtQuote = useCallback(() => loseAnswer(), [loseAnswer]);
 
   // A lapsed quote would only be refused, so take the button away when its time is up.
   useEffect(() => {
     if (!quote) return;
     const timer = setTimeout(
-      () => {
-        setQuote(null);
-        setProblem(
-          (last) =>
-            unlessUnsure(last) ??
-            "That quote lapsed after ten minutes. Review the order again for a fresh one.",
-        );
-      },
+      () => tell({ type: "lapsed" }),
       Math.max(0, new Date(quote.expires_at).getTime() - Date.now()),
     );
     return () => clearTimeout(timer);
@@ -172,59 +147,62 @@ export function TicketProvider({
     mutationFn: api.preview,
     onSuccess: applyQuote,
     onError: (error) => {
-      setProblem(error.message);
+      tell({ type: "failed", message: error.message });
       void queryClient.invalidateQueries({ queryKey: CART_KEY });
     },
   });
   const place = useMutation({
-    mutationFn: (confirmationId: string) => placeOrder(confirmationId),
-    onSuccess: (result) => {
+    mutationFn: (asked: Quote) => placeOrder(asked.confirmation_id),
+    onSuccess: (result, asked) => {
       switch (result.kind) {
         case "placed":
           return applyOrder(result.order);
         case "second_yes":
           return applyQuote(result.quote);
         case "refused":
-          setQuote(null);
-          setProblem(result.message);
+          tell({
+            type: "refused",
+            confirmationId: asked.confirmation_id,
+            message: result.message,
+          });
           void queryClient.invalidateQueries({ queryKey: CART_KEY });
           return;
         case "unknown":
-          return doubtQuote();
+          return loseAnswer(asked);
       }
     },
-    onError: (error) => setProblem(error.message),
+    // An answer we could not read is as good as lost.
+    onError: (_error, asked) => loseAnswer(asked),
   });
 
   // A cart that changed outside this page voids the quote like any edit: a friend picked something.
   // After a lost answer it may also be empty because the order went through. Then the same yes is
   // sent again. It finds that order, and cannot place another one from a cart that has changed.
   const { mutate: sendYes, isPending: placing } = place;
+  const inFront = quoteInFront(memory);
   useEffect(() => {
-    if (placing || !quote || !cart || cartReadAt <= checkedAt) return;
-    if (sameDishes(quote.items, cart.items)) return;
+    if (placing || !inFront || !cart || cartReadAt <= checkedAt) return;
+    if (sameDishes(inFront.items, cart.items)) return;
     if (unsure) {
-      setCheckedAt(cartReadAt);
-      sendYes(quote.confirmation_id);
+      tell({ type: "asked_again", cartReadAt });
+      sendYes(inFront);
       return;
     }
-    setVoided(cart.items.length > 0 ? { total: quote.total } : null);
-    setQuote(null);
-    setEditing(false);
-  }, [placing, unsure, quote, checkedAt, cart, cartReadAt, sendYes]);
+    tell({ type: "cart_moved", cartIsEmpty: cart.items.length === 0 });
+  }, [placing, unsure, inFront, checkedAt, cart, cartReadAt, sendYes]);
 
   const cancel = useMutation({
     mutationFn: api.cancelOrder,
     onSuccess: applyOrder,
     onError: (error, cancelledId) => {
-      setProblem(error.message);
+      tell({ type: "failed", message: error.message });
       void queryClient.invalidateQueries({ queryKey: orderKey(cancelledId) });
     },
   });
 
   const editCart = useCallback(
     async (change: CartEdit): Promise<ApiError | null> => {
-      setProblem(unlessUnsure);
+      tell({ type: "trying" });
       try {
         await edit.mutateAsync(change);
         return null;
@@ -241,37 +219,38 @@ export function TicketProvider({
     () => ({
       onQuantity: async (dishId, quantity) => {
         const refusal = await editCart({ dish_id: dishId, quantity, mode: "set" });
-        if (refusal) setProblem(refusal.message);
+        if (refusal) tell({ type: "failed", message: refusal.message });
       },
       onReview: () => {
-        setProblem(null);
+        tell({ type: "trying" });
         review.mutate();
       },
-      onPlace: (confirmationId) => {
-        setProblem(null);
-        place.mutate(confirmationId);
+      onPlace: () => {
+        if (!inFront) return;
+        tell({ type: "trying" });
+        sendYes(inFront);
       },
-      onEdit: () => {
-        setEditing(true);
-        setProblem(unlessUnsure);
-      },
+      onEdit: () => tell({ type: "edit_opened" }),
       onCancelOrder: (id) => cancel.mutate(id),
-      onNewOrder: () => setOrderId(null),
-      onBackToCart: () => setOrderInFront(false),
+      onNewOrder: () => tell({ type: "order_put_away" }),
+      onBackToCart: () => tell({ type: "cart_opened" }),
     }),
-    [editCart, review.mutate, place.mutate, cancel.mutate],
+    [editCart, review.mutate, sendYes, inFront, cancel.mutate],
   );
 
   const cartHasItems = cart !== undefined && cart.items.length > 0;
+  const orderShows = memory.orderInFront || (!cartHasItems && !inFront);
+  // A yes in doubt with an empty cart has nothing to edit, and "nothing on it" could be a lie.
+  const quoteShows = inFront && (!memory.editing || (unsure && !cartHasItems));
   const state: TicketState =
-    order && (orderInFront || !cartHasItems) && !quote
+    order && orderShows
       ? { kind: "placed", order, cartWaiting: cartHasItems && !cartInDoubt }
-      : quote && !editing
-        ? quote.stage === 2
-          ? { kind: "second_copy", quote, limit: cart?.budget.limit ?? null }
-          : { kind: "quoted", quote }
+      : quoteShows
+        ? inFront.stage === 2
+          ? { kind: "second_copy", quote: inFront, limit: cart?.budget.limit ?? null }
+          : { kind: "quoted", quote: inFront }
         : cartHasItems
-          ? { kind: "draft", cart, voided }
+          ? { kind: "draft", cart, voided: memory.voided }
           : { kind: "empty" };
 
   const busy = edit.isPending || review.isPending || place.isPending || cancel.isPending;
@@ -283,7 +262,8 @@ export function TicketProvider({
         state,
         reveals,
         busy,
-        problem,
+        problem: problemToShow(memory),
+        unsure,
         actions,
         editCart,
         applyCart,

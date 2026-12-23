@@ -21,7 +21,7 @@ export type TicketState =
 export interface TicketActions {
   onQuantity: (dishId: string, quantity: number) => void;
   onReview: () => void;
-  onPlace: (confirmationId: string) => void;
+  onPlace: () => void;
   onEdit: () => void;
   onCancelOrder: (orderId: string) => void;
   onNewOrder: () => void;
@@ -34,18 +34,21 @@ interface TicketProps extends TicketActions {
   busy: boolean;
   /** The last refusal, in the server's own words. */
   problem: string | null;
+  /** A yes may have become an order, so nothing here may say that it did not. */
+  unsure?: boolean;
   /** Sharing the ticket with friends, which is only possible while it can still change. */
   friends?: ReactNode;
 }
 
-export function Ticket({ state, busy, problem, friends, ...actions }: TicketProps) {
+export function Ticket({ state, busy, problem, unsure, friends, ...actions }: TicketProps) {
   switch (state.kind) {
     case "empty":
       return (
         <Slip title="Ticket">
           <div className="flex min-h-44 flex-col justify-center gap-1.5 text-carbon">
-            <p className="font-semibold text-xl leading-tight">Nothing on it yet</p>
-            {/* The problem may be that an order went through without an answer. */}
+            <p className="font-semibold text-xl leading-tight">
+              {unsure ? "Did it go through?" : "Nothing on it yet"}
+            </p>
             {problem ? (
               <Problem>{problem}</Problem>
             ) : (
@@ -136,12 +139,7 @@ export function Ticket({ state, busy, problem, friends, ...actions }: TicketProp
           <Delivery quote={quote} />
           <Warnings items={quote.warnings} />
           {problem && <Problem>{problem}</Problem>}
-          <Button
-            size="lg"
-            className="mt-4 w-full"
-            pending={busy}
-            onClick={() => actions.onPlace(quote.confirmation_id)}
-          >
+          <Button size="lg" className="mt-4 w-full" pending={busy} onClick={actions.onPlace}>
             {quote.reconfirmation_required ? "Yes to" : "Place order for"} {price(quote.total)}
           </Button>
           <Button variant="carbon" className="mt-2 w-full" disabled={busy} onClick={actions.onEdit}>
@@ -171,12 +169,7 @@ export function Ticket({ state, busy, problem, friends, ...actions }: TicketProp
             <Delivery quote={quote} />
             <Warnings items={quote.warnings} />
             {problem && <Problem>{problem}</Problem>}
-            <Button
-              size="lg"
-              className="mt-4 w-full"
-              pending={busy}
-              onClick={() => actions.onPlace(quote.confirmation_id)}
-            >
+            <Button size="lg" className="mt-4 w-full" pending={busy} onClick={actions.onPlace}>
               Yes, order for {price(quote.total)}
             </Button>
             <Button

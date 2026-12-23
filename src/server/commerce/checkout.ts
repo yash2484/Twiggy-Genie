@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
-import type { Quote, ToolArgs, ToolOutput } from "@/contract/tools";
+import { QUOTE_LIFETIME_MS, type Quote, type ToolArgs, type ToolOutput } from "@/contract/tools";
 import { etaMinutes } from "@/domain/eta";
 import { formatRupees, HIGH_VALUE_THRESHOLD_PAISE, paiseToRupees } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
@@ -30,8 +30,6 @@ import { buildSchedule } from "./schedule";
 import { allergenWarnings } from "./warnings";
 
 type QuoteRow = typeof quotes.$inferSelect;
-
-const QUOTE_LIFETIME_MS = 10 * 60 * 1000;
 
 /** A cart that passed every check, with what is needed to quote or order it. */
 interface CheckedCart {
