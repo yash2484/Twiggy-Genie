@@ -70,11 +70,13 @@ export interface Situation {
   /** What earlier replies searched for and changed, oldest first. */
   done: string[];
   /**
-   * What waited for a yes when this message came. They may have agreed to go over the limit and asked
-   * for more, or have not even been asked, because the last reply ended on another question.
+   * What waited for a yes when this message came. They may have said yes and asked for more, and then
+   * `told` is what the reply already says about it. Or they have not even been asked, because the
+   * last reply ended on another question.
    */
   pending:
-    | (Pick<PendingQuestion, "kind" | "edits"> & { state: "agreed" | "open" | "unasked" })
+    | (Pick<PendingQuestion, "kind" | "edits"> &
+        ({ state: "agreed"; told: string } | { state: "open" | "unasked" }))
     | null;
   language: Language;
   /** Genie's last message was a question, so this one must move things forward. */
@@ -82,18 +84,19 @@ export interface Situation {
 }
 
 /** Ids only. The names are with the dishes on their screen. */
-function pendingView({ kind, edits, state }: NonNullable<Situation["pending"]>): string {
+function pendingView(pending: NonNullable<Situation["pending"]>): string {
+  const { kind, edits } = pending;
   const wanted = edits.map(
     ({ dish_id, quantity = 1, mode, replace_dish_id }) =>
       `${quantity} x [${dish_id}]${mode === "set" ? ' (mode "set")' : ""}${replace_dish_id ? ` in place of [${replace_dish_id}]` : ""}`,
   );
   const dishes = wanted.join(", ");
-  if (state === "agreed") {
-    return `They just agreed to go over their limit for ${dishes}. None of it is done yet: add exactly that now, together with what else they ask for.`;
+  if (pending.state === "agreed") {
+    return `They said yes to ${dishes}. The app has already acted on that, and this reply starts with: "${pending.told}" The ticket above shows it, so do not add it again or repeat it. Do only what else this message asks for.`;
   }
   const why =
     kind === "over_budget" ? "it goes over their limit" : "it means emptying the ticket first";
-  if (state === "unasked") {
+  if (pending.state === "unasked") {
     return `${dishes} is not on the ticket, because ${why}, and they do not know yet. Unless this message drops it, add it again now, and the next line asks them.`;
   }
   return `You asked them about ${dishes}, because ${why}. This message is not a plain yes, and none of it is done. Add only what they still want.`;

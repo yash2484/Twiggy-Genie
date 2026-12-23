@@ -877,16 +877,13 @@ describe("a yes to going over the limit that asks for more", () => {
   it("lets this turn's edits pass the limit, but not the user's allergies", async () => {
     const { customer, chat, ticket, salad, chaat, lassi } = await askedAboutTwo();
     await addAllergens(db, customer.userId, ["tree nuts"]);
-    const reply = await chat.send(yesAndMore, [
-      addAll(chaat, salad, lassi),
-      { say: "Added what I could." },
-    ]);
+    const reply = await chat.send(yesAndMore, [add(lassi), { say: "Cold and sweet." }]);
     expect(await ticket()).toEqual({ [BOWL]: 1, [CHAAT]: 1, [LASSI]: 1 });
-    expect(reply.steps.map(({ code }) => code)).toEqual([null, "ALLERGEN_CONFLICT", null, null]);
+    expect(reply.steps.map(({ code }) => code)).toEqual(["ALLERGEN_CONFLICT", null, null, null]);
     expect(reply.says).toContain(ORDER_QUESTION);
 
     const prompt = JSON.stringify(reply.prompts);
-    expect(prompt).toContain(`agreed to go over their limit for 1 x [${salad}], 1 x [${chaat}]`);
+    expect(prompt).toContain(`They said yes to 1 x [${salad}], 1 x [${chaat}]`);
     expect(prompt).not.toMatch(/allow_over_budget|replace_cart/);
   });
 
@@ -901,8 +898,8 @@ describe("a yes to going over the limit that asks for more", () => {
   it("leaves an agreed dish as the model set it", async () => {
     const { chat, ticket, salad, chaat } = await askedAboutTwo();
     await chat.send("yes, make it two", [
-      { call: ["add_to_cart", { dish_id: salad, quantity: 2 }] },
-      { call: ["add_to_cart", { dish_id: chaat, quantity: 2 }] },
+      { call: ["add_to_cart", { dish_id: salad, quantity: 2, mode: "set" }] },
+      { call: ["add_to_cart", { dish_id: chaat, quantity: 2, mode: "set" }] },
       { say: "Two of each." },
     ]);
     expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 2, [CHAAT]: 2 });
@@ -928,6 +925,126 @@ describe("a yes to going over the limit that asks for more", () => {
     const reply = await chat.send(yesAndMore, script, { beforeCall });
     expect(reply.says).toMatch(LIMIT_QUESTION);
     expect(await ticket()).toEqual({ [LASSI]: 1 });
+  });
+});
+
+it("takes the same soft answer as a yes the second time", async () => {
+  const { chat, ticket } = await askedAboutTwo();
+  expect((await chat.send("its fine")).says).toMatch(/, then\?/);
+  expect((await chat.send("its fine")).says).toContain(ORDER_QUESTION);
+  expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 1, [CHAAT]: 1 });
+});
+
+describe("answers that are not a yes to everything", () => {
+  it("adds only the dish they picked", async () => {
+    const { chat, ticket } = await askedAboutTwo();
+    const reply = await chat.send("yes, add the salad");
+    expect(reply.prompts).toHaveLength(0);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 1 });
+    expect(reply.says).toContain("₹676");
+  });
+
+  it("adds nothing for them when they want another dish instead", async () => {
+    const { chat, ticket, lassi } = await askedAboutTwo();
+    await chat.send("ok add a lighter one", [add(lassi), { say: "Light." }]);
+    expect((await ticket())[SALAD]).toBeUndefined();
+    expect((await ticket())[CHAAT]).toBeUndefined();
+  });
+
+  it("does not empty a ticket for someone who wants both", async () => {
+    const { customer, chat, ticket, bowl } = await atTheSaladBar();
+    const [elsewhere = ""] = (await newRestaurant(db)).dishIds;
+    await customer.call("add_to_cart", { dish_id: elsewhere });
+    const before = await ticket();
+    const asked = await chat.send("add a chicken bowl", [add(bowl), { say: "Good pick." }]);
+    expect(asked.says).toMatch(/Shall I empty it and start again/);
+    const again = await chat.send("add it too");
+    expect(again.prompts).toHaveLength(0);
+    expect(again.says).toMatch(/then\?/);
+    expect(await ticket()).toEqual(before);
+  });
+
+  it("asks about the budget when the yes was only about a dish's price", async () => {
+    const { chat, ticket, brownie, bowl } = await atTheSaladBar(400);
+    await chat.send("a dessert under 150", [add(brownie), { say: "Rich." }]);
+    const reply = await chat.send("yes, and a chicken bowl too", [add(bowl), { say: "Filling." }]);
+    expect(reply.says).toContain(`${BOWL} would bring it to ₹522`);
+    expect(await ticket()).toEqual({ [BROWNIE]: 1 });
+  });
+
+  it("takes the agreed dishes and holds the new one to its own limit", async () => {
+    const { chat, ticket, brownie } = await askedAboutTwo();
+    const reply = await chat.send("yes, and a dessert under 150", [
+      add(brownie),
+      { say: "Gooey." },
+    ]);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 1, [CHAAT]: 1 });
+    expect(reply.says).toContain(`${BROWNIE} is ₹184, over the ₹150 you asked for`);
+  });
+});
+
+describe("a limit the user changes", () => {
+  it.each([
+    "increase the limit to 1100 and add both",
+    "make it 1100 then",
+    "my limit is 1100 now",
+    "forget the limit, add both",
+    "I meant 400 each",
+  ])("settles the question on %j", async (text) => {
+    const { chat, ticket } = await askedAboutTwo();
+    const reply = await chat.send(text);
+    expect(reply.prompts).toHaveLength(0);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [SALAD]: 1, [CHAAT]: 1 });
+    expect(reply.says).toContain(ORDER_QUESTION);
+  });
+
+  it("does not settle it when the new limit is still too low", async () => {
+    const { chat, ticket, salad, chaat } = await askedAboutTwo();
+    const reply = await chat.send("make it 900", [addAll(salad, chaat), { say: "Both." }]);
+    expect(reply.says).toMatch(LIMIT_QUESTION);
+    expect((await ticket())[CHAAT]).toBeUndefined();
+  });
+
+  it("replaces the one for this meal", async () => {
+    const { chat, ticket, bowl, lassi } = await atTheSaladBar();
+    await chat.send("dinner under 400", [add(bowl), { say: "Filling." }]);
+    const reply = await chat.send("make it 500 and add a lassi", [add(lassi), { say: "Cold." }]);
+    expect(reply.says).toContain(ORDER_QUESTION);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
+  });
+
+  it("is the one named in the question", async () => {
+    const { chat, bowl, lassi } = await atTheSaladBar();
+    await chat.send("dinner under 300", [add(lassi), { say: "Cold." }]);
+    const reply = await chat.send("make it dinner under 350 instead, with the bowl", [
+      add(bowl),
+      { say: "Filling." },
+    ]);
+    expect(reply.says).toContain("₹428, which is ₹78 over your ₹350 limit");
+  });
+
+  it("trusts the model with words about money that code cannot read", async () => {
+    const { chat, ticket, bowl, lassi } = await atTheSaladBar();
+    await chat.send("dinner under 400", [add(bowl), { say: "Filling." }]);
+    const reply = await chat.send("a hundred more on the limit is ok, add a lassi", [
+      add(lassi, { max_total: 500 }),
+      { say: "Cold." },
+    ]);
+    expect(reply.says).toContain(ORDER_QUESTION);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
+  });
+
+  it("ends with an order from the ticket, outside the chat", async () => {
+    const { customer, chat, ticket, bowl, lassi } = await atTheSaladBar();
+    await chat.send("lunch under 200", [add(lassi), { say: "Cold." }]);
+    const quote = await customer.call("preview_order", {});
+    await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    const next = await chat.send("get me a chicken bowl for my brother", [
+      add(bowl),
+      { say: "Filling." },
+    ]);
+    expect(next.says).toContain(ORDER_QUESTION);
+    expect(await ticket()).toEqual({ [BOWL]: 1 });
   });
 });
 
@@ -991,7 +1108,7 @@ describe("a limit on one dish", () => {
       expect(asked.says).toContain(
         `${BROWNIE} (₹184) and ${SALAD} (₹338) are over the ₹150 you asked for. Add both anyway?`,
       );
-      // Such a yes leaves no mark on the ticket, so each edit needs the permission itself.
+      // The model repeats what the yes has just added, and it must not count twice.
       const more = answer === "yes" ? {} : { [LASSI]: 1 };
       const script = answer === "yes" ? [] : [addAll(brownie, salad, lassi), { say: "Enjoy." }];
       const added = await chat.send(answer, script);

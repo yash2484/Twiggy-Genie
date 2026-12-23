@@ -203,11 +203,18 @@ const isLaughter = (tokens: string[]) => /\bha ha\b/.test(tokens.join(" "));
 /**
  * What a reply to a question about the ticket agrees to (ADR 8). Placing an order never uses this.
  *
- * - "yes": exactly what was asked about.
- * - "yes_and_more": going past the limit, together with a wider or different request.
+ * - "yes": what was asked about, or `only` those of the dishes, by their place in the question.
+ * - "yes_and_more": the same, and then something else.
  * - "unclear": it sounds agreeable, but could as well be "no, that is fine".
  */
-export type Approval = Reply | "yes_and_more" | "unclear";
+export type Approval =
+  { reply: "yes" | "yes_and_more"; only?: number[] } | { reply: "no" | "unclear" | "other" };
+
+/** A dish the question named. */
+export interface AskedDish {
+  name: string;
+  quantity: number;
+}
 
 /**
  * What a reply to a ticket question may be made of. A reply holding any other word is not agreement,
@@ -218,6 +225,8 @@ type Part =
   | "hedge"
   | "agree"
   | "more"
+  | "amount"
+  | "only"
   | "add"
   | "ask"
   | "it"
@@ -296,17 +305,27 @@ const APPROVAL: Record<Part, string[]> = {
     ...["i dont mind", "im ok with", "im okay with", "im fine with"].map(
       (so) => `${so} going over`,
     ),
+    ...["limit", "budget"].flatMap((limit) => [
+      ...["forget", "ignore", "never mind", "nevermind", "dont worry about"].flatMap((so) =>
+        ["", "the ", "my "].map((the) => `${so} ${the}${limit}`),
+      ),
+      ...["", "the ", "my "].map((the) => `${the}${limit} doesnt matter`),
+      `${limit} chhodo`,
+      `${limit} chodo`,
+      `${limit} rehne do`,
+    ]),
   ],
-  more: [
+  more: ["something to drink", "something to eat"],
+  // These agree to the dish and change how many.
+  amount: [
     ...["two", "three", "four", "2", "3", "4"].flatMap((n) => [`make it ${n}`, `make that ${n}`]),
-    "something to drink",
-    "something to eat",
     "do kar do",
     "do kardo",
     "2 kar do",
     "दो कर दो",
     "ek aur",
   ],
+  only: ["just", "only", "sirf", "सिर्फ"],
   add: [...VERBS_AFTER_A_DISH, "add"],
   // These need something after them.
   ask: ["order", "send", "give me", "get me", "i want", "ill have"],
@@ -399,12 +418,12 @@ const phraseAt = (tokens: string[], i: number) =>
   APPROVAL_PHRASES.find(({ words }) => startsAt(tokens, i)(words));
 
 /**
- * Reads a request for a dish the question did not name, such as "a coke too" or "ek lassi daal do".
- * Returns where it ends, or null if these words are not clearly one.
+ * Reads the words of a dish, such as "a coke too" or "ek lassi daal do". Returns null if there is none
+ * here. `asked` is false when nothing says that the dish is wanted.
  */
-function dishRequestEnd(tokens: string[], start: number, previous?: Part): number | null {
-  const counted = DETERMINERS.has(tokens[start] ?? "");
-  const first = counted ? start + 1 : start;
+function dishAt(tokens: string[], start: number, previous?: Part) {
+  const determiner = DETERMINERS.has(tokens[start] ?? "") ? tokens[start] : undefined;
+  const first = determiner ? start + 1 : start;
   const isDishWord = (i: number) => {
     const token = tokens[i] ?? "";
     return /\p{L}/u.test(token) && !NOT_A_DISH.has(token) && !phraseAt(tokens, i);
@@ -412,39 +431,87 @@ function dishRequestEnd(tokens: string[], start: number, previous?: Part): numbe
   let end = first;
   while (end - first < 4 && isDishWord(end)) end++;
   if (end === first) return null;
+  const words = tokens.slice(first, end);
 
   const trail = phraseAt(tokens, end);
-  const trailing = trail?.part === "too" || trail?.part === "also";
-  if (trailing) end += trail.words.length;
+  const too = trail?.part === "too" || trail?.part === "also";
+  if (too) end += trail.words.length;
   const verb = AFTER_DISH_PHRASES.find(startsAt(tokens, end));
   end += verb?.length ?? 0;
 
   const verbBefore = previous === "add" || previous === "ask";
   const joined = previous === "joiner" || previous === "also";
-  return verbBefore || verb || trailing || (joined && counted) ? end : null;
+  const wanted = verbBefore || verb !== undefined || too || (joined && determiner !== undefined);
+  return { determiner, words, too, verb: verb !== undefined, wanted, end };
+}
+
+/** Which dish of the question these words name. Null if none, or if they fit more than one. */
+function dishNamed(words: string[], asked: AskedDish[]): number | null {
+  const fits = asked.flatMap(({ name }, i) => {
+    const inName = new Set(tokenize(name));
+    return words.every((word) => inName.has(word)) ? [i] : [];
+  });
+  return fits.length === 1 ? (fits[0] ?? null) : null;
+}
+
+interface Reading {
+  parts: Set<Part>;
+  /** The dishes of the question that the reply names. */
+  named: Set<number>;
+  /** What else they want comes on top. "Yes, add a coke" could mean the coke instead. */
+  onTop: boolean;
 }
 
 /** The parts of a reply, or null if some of it is not understood or it breaks off. */
-function partsOf(tokens: string[]): Set<Part> | null {
+function read(tokens: string[], asked: AskedDish[]): Reading | null {
   const parts = new Set<Part>();
+  const named = new Set<number>();
+  let onTop = false;
   let previous: Part | undefined;
+  const more = (too: boolean) => {
+    onTop ||= too || (!parts.has("more") && (parts.has("joiner") || parts.has("also")));
+    parts.add("more");
+    previous = "more";
+  };
   for (let i = 0; i < tokens.length; ) {
     const known = phraseAt(tokens, i);
     if (known) {
       i += known.words.length;
-      if (known.part === "filler" || known.part === "too") continue;
-      previous = known.part;
-      parts.add(previous);
+      if (known.part === "filler") continue;
+      if (known.part === "too") {
+        if (previous === "more") onTop = true;
+        parts.add("too");
+      } else if (known.part === "more") {
+        more(false);
+      } else {
+        previous = known.part;
+        parts.add(previous);
+      }
       continue;
     }
-    const end = dishRequestEnd(tokens, i, previous);
-    if (end === null) return null;
-    previous = "more";
-    parts.add(previous);
-    i = end;
+    const dish = dishAt(tokens, i, previous);
+    if (!dish) return null;
+    const index = dishNamed(dish.words, asked);
+    if (index === null) {
+      if (!dish.wanted) return null;
+      more(dish.too);
+    } else {
+      // "Yes, and the salad" and "another salad" could be one more of a dish that is already in "yes".
+      const again = named.size === 0 && (parts.has("joiner") || parts.has("also"));
+      const oneOrThe = dish.determiner === undefined || THE_ONE.has(dish.determiner);
+      if (again || !oneOrThe || (dish.determiner !== "the" && asked[index]?.quantity !== 1)) {
+        return null;
+      }
+      named.add(index);
+      if (dish.verb) parts.add("add");
+      previous = "it";
+    }
+    i = dish.end;
   }
-  return previous === "joiner" || previous === "ask" ? null : parts;
+  const brokeOff = previous === "joiner" || previous === "ask" || previous === "only";
+  return brokeOff ? null : { parts, named, onTop };
 }
+const THE_ONE = new Set(["the", "a", "an", "one", "ek", "एक"]);
 
 /** "Shall I empty it and start again?" answered in its own words. Only there do they mean yes. */
 const START_AGAIN =
@@ -452,44 +519,72 @@ const START_AGAIN =
 
 const ONLY_THUMBS_UP = /^\s*(?:(?:👍|👌|✅|✔)\p{Emoji_Modifier}?\uFE0F?\s*)+$/u;
 
+const NAMES_THEM: Part[] = ["both", "all", "each"];
+const REFERS_BACK: Part[] = ["it", ...NAMES_THEM];
+
 /** Whether "both" or "one of each" means exactly the dishes in the question. */
-const MEANS_THEM_ALL: [Part, (quantities: number[]) => boolean][] = [
-  ["both", (quantities) => quantities.length === 2],
-  ["all", (quantities) => quantities.length >= 2],
-  ["each", (quantities) => quantities.length >= 2 && quantities.every((n) => n === 1)],
+const MEANS_THEM_ALL: [Part, (asked: AskedDish[]) => boolean][] = [
+  ["both", (asked) => asked.length === 2],
+  ["all", (asked) => asked.length >= 2],
+  ["each", (asked) => asked.length >= 2 && asked.every(({ quantity }) => quantity === 1)],
 ];
 
-function approvalOf(parts: Set<Part>, quantities: number[]): Approval {
-  const verb = parts.has("add") || parts.has("ask");
-  const refersBack = (["it", "both", "all", "each"] as const).some((part) => parts.has(part));
-  // "add it" agrees to what was asked. "add a coke" does not.
-  const agreed = parts.has("agree") || (verb && refersBack);
-  if (parts.has("more")) return agreed ? "yes_and_more" : "other";
+function approvalOf({ parts, named, onTop }: Reading, asked: AskedDish[]): Approval {
+  const hasAny = (any: Part[]) => any.some((part) => parts.has(part));
+  const verb = hasAny(["add", "ask"]);
+  // "Add it" agrees to what was asked. "Add a coke" does not.
+  const agreed = parts.has("agree") || (verb && (hasAny(REFERS_BACK) || named.size > 0));
+  const other = { reply: "other" } as const;
 
-  const exact = MEANS_THEM_ALL.every(([part, fits]) => !parts.has(part) || fits(quantities));
-  if (!exact) return verb || parts.has("agree") ? "yes_and_more" : "other";
+  if (parts.has("only")) {
+    const saysWhat = named.size > 0 || (verb && hasAny(REFERS_BACK));
+    if (!saysWhat || hasAny(["more", "amount"])) return other;
+  }
+  if (hasAny(NAMES_THEM)) {
+    if (named.size > 0 && named.size < asked.length) return other;
+    const exact = MEANS_THEM_ALL.every(([part, fits]) => !parts.has(part) || fits(asked));
+    // After a question about one dish, "both" also means one from earlier in the chat.
+    if (!exact) return agreed && asked.length === 1 ? { reply: "yes_and_more" } : other;
+  }
+  const only = named.size > 0 ? { only: [...named].sort((a, b) => a - b) } : {};
+  if (parts.has("more")) return agreed && onTop ? { reply: "yes_and_more", ...only } : other;
+  if (parts.has("amount")) return agreed ? { reply: "yes_and_more", ...only } : other;
+  if (named.size > 0) return agreed ? { reply: "yes", ...only } : other;
+  if (verb) return { reply: "yes" };
   // The question named the dishes, so "both please" answers it. "That" alone could mean anything.
-  const namesThem = (["both", "all", "each"] as const).some((part) => parts.has(part));
-  if (verb) return "yes";
-  if ((parts.has("agree") || namesThem) && !parts.has("hedge")) return "yes";
-  return parts.has("soft") || parts.has("hedge") ? "unclear" : "other";
+  const settled = parts.has("agree") || hasAny(NAMES_THEM);
+  if (settled && !parts.has("hedge")) return { reply: "yes" };
+  return hasAny(["soft", "hedge"]) ? { reply: "unclear" } : other;
 }
 
-/** `quantities` are those of the dishes in the question, so "add both" can be held against them. */
-export function readApproval(
-  said: string,
-  quantities: number[],
-  kind: "over_budget" | "replace_cart" = "over_budget",
-): Approval {
-  const text = kind === "replace_cart" ? said.replace(START_AGAIN, "add it") : said;
+/** What any reply about the ticket comes down to, or the parts it is made of. */
+function readParts(text: string, asked: AskedDish[]): Reply | Reading {
   const reply = readReply(text);
   if (reply !== "other") return reply;
   if (ONLY_THUMBS_UP.test(text)) return "yes";
   const tokens = tokenize(text);
   // A question, a trailing "…" or a 👎 is not agreement, whatever words come with it.
   if (!isPlain(text) || isLaughter(tokens)) return "other";
-  const parts = partsOf(tokens);
-  return parts ? approvalOf(parts, quantities) : "other";
+  return read(tokens, asked) ?? "other";
+}
+
+/** Reads the answer to "add them anyway?" about these dishes. */
+export function readApproval(text: string, asked: AskedDish[]): Approval {
+  const reading = readParts(text, asked);
+  return typeof reading === "string" ? { reply: reading } : approvalOf(reading, asked);
+}
+
+/**
+ * Reads the answer to "shall I empty it and start again?". A wrong yes throws dishes away, and
+ * "add it too" wants both, so only a plain yes or the question's own words will do.
+ */
+export function readStartAgain(text: string): Reply | "unclear" {
+  const reading = readParts(text.replace(START_AGAIN, "yes"), []);
+  if (typeof reading === "string") return reading;
+  const { parts } = reading;
+  const keepsToTheQuestion = [...parts].every((part) => part === "agree" || part === "joiner");
+  if (keepsToTheQuestion) return "yes";
+  return parts.has("more") || parts.has("amount") || parts.has("only") ? "other" : "unclear";
 }
 
 export function readReply(text: string): Reply {

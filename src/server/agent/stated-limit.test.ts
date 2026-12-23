@@ -1,7 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { statedLimit } from "./stated-limit";
+import { raisedLimit, statedLimit, withoutLimit } from "./stated-limit";
 
 describe("statedLimit", () => {
+  it.each([
+    ["dinner under 500 and add a salad", 500, "meal"],
+    ["under 300 and also vegetarian", 300, "dish"],
+    // These change a limit they gave before, so they are about whatever that was about.
+    ["make it 500 and add a lassi", 500, "same"],
+    ["make it 1100 then", 1100, "same"],
+    ["my limit is 1100 now", 1100, "same"],
+    ["increase the limit to 1100 and add both", 1100, "same"],
+    ["raise it to 2k", 2000, "same"],
+    ["limit 1100 kar do", 1100, "same"],
+    ["1100 tak chalega", 1100, "same"],
+    ["my budget is 1100 now", 1100, "meal"],
+    ["I meant 400 each", 400, "dish"],
+  ])("reads %j as %i, %s", (text, rupees, per) =>
+    expect(statedLimit(text)).toMatchObject({ rupees, per }),
+  );
+
+  it.each(["make it 2", "make it two", "make it 300 ml", "make it 40 minutes"])(
+    "does not take %j as a limit",
+    (text) => expect(statedLimit(text)).toBeNull(),
+  );
+
+  it("keeps what else a raised limit came with", () => {
+    expect(raisedLimit("increase the limit to 1100 and add both")?.rest.trim()).toBe(
+      "and add both",
+    );
+    expect(raisedLimit("dinner under 500")).toBeNull();
+    expect(withoutLimit("yes, and a drink under 100").trim()).toBe("yes, and a drink");
+    expect(withoutLimit("yes, and a drink")).toBe("yes, and a drink");
+  });
+
   it("takes a search for every dish below a price as a price for each", () => {
     expect(statedLimit("show me everything under 200")).toEqual({ rupees: 200, per: "dish" });
     expect(statedLimit("under 700 for everything")).toEqual({ rupees: 700, per: "meal" });

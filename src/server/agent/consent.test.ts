@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Approval, readApproval, readReply } from "./consent";
+import { type Approval, readApproval, readReply, readStartAgain } from "./consent";
 
 describe("readReply", () => {
   it.each([
@@ -108,8 +108,16 @@ describe("readReply", () => {
 describe("readApproval", () => {
   /** One dish, two of one each, one of one and two of another, three of one each. */
   const SHAPES = [[1], [1, 1], [1, 2], [1, 1, 1]];
-  const read = (text: string) => SHAPES.map((quantities) => readApproval(text, quantities));
-  const always = (approval: Approval) => SHAPES.map(() => approval);
+  const read = (text: string) =>
+    SHAPES.map(
+      (quantities) =>
+        readApproval(
+          text,
+          quantities.map((quantity) => ({ name: "", quantity })),
+        ).reply,
+    );
+  type Word = Approval["reply"];
+  const always = (word: Word) => SHAPES.map(() => word);
 
   it.each([
     "yes",
@@ -161,30 +169,31 @@ describe("readApproval", () => {
 
   const Y = "yes";
   const M = "yes_and_more";
-  it.each<[string, Approval[]]>([
-    ["add both", [M, Y, Y, M]],
-    ["yes, add both anyway", [M, Y, Y, M]],
-    ["its alright, add both", [M, Y, Y, M]],
-    ["add them both", [M, Y, Y, M]],
-    ["haan dono", [M, Y, Y, M]],
+  const O = "other";
+  it.each<[string, Word[]]>([
+    ["add both", [M, Y, Y, O]],
+    ["yes, add both anyway", [M, Y, Y, O]],
+    ["its alright, add both", [M, Y, Y, O]],
+    ["add them both", [M, Y, Y, O]],
+    ["haan dono", [M, Y, Y, O]],
     // The question named the dishes, so naming how many is an answer to it.
     ["both", ["other", Y, Y, "other"]],
     ["both please", ["other", Y, Y, "other"]],
     ["dono", ["other", Y, Y, "other"]],
     ["its fine, both please", ["other", Y, Y, "other"]],
     ["one of each please", ["other", Y, "other", Y]],
-    ["okay do both", [M, Y, Y, M]],
-    ["dono daal do", [M, Y, Y, M]],
-    ["दोनों डाल दो", [M, Y, Y, M]],
+    ["okay do both", [M, Y, Y, O]],
+    ["dono daal do", [M, Y, Y, O]],
+    ["दोनों डाल दो", [M, Y, Y, O]],
     ["add them", [M, Y, Y, Y]],
     ["add them all", [M, Y, Y, Y]],
     ["yes add all of them", [M, Y, Y, Y]],
     ["sab daal do", [M, Y, Y, Y]],
     ["sab kar do", [M, Y, Y, Y]],
-    ["add one of each", [M, Y, M, Y]],
-    ["its alright, add one of each", [M, Y, M, Y]],
-    ["ek ek daal do", [M, Y, M, Y]],
-    ["एक एक डाल दो", [M, Y, M, Y]],
+    ["add one of each", [M, Y, O, Y]],
+    ["its alright, add one of each", [M, Y, O, Y]],
+    ["ek ek daal do", [M, Y, O, Y]],
+    ["एक एक डाल दो", [M, Y, O, Y]],
   ])("holds %j against the dishes in the question", (text, expected) =>
     expect(read(text)).toEqual(expected),
   );
@@ -198,8 +207,6 @@ describe("readApproval", () => {
     "yes, make it two",
     "haan do kar do",
     "sure, and add a lassi",
-    "yes add a coke",
-    "yes add butter naan",
     "ok i want a lassi too",
     "ok add it and a gulab jamun too",
     "its alright add it and a raita as well",
@@ -241,7 +248,8 @@ describe("readApproval", () => {
     "its alright, leave it",
     "dont add it",
     "add only one",
-    "just add it",
+    "just add a coke",
+    "just the total",
     "add it without the raita",
     "add it except the salad",
     "yes add it instead of the salad",
@@ -302,6 +310,59 @@ describe("readApproval", () => {
     "😋",
   ])("leaves %j to the model", (text) => expect(read(text)).toEqual(always("other")));
 
+  // "Yes, add a coke" could be the coke in place of what was asked about.
+  it.each([
+    "yes add a coke",
+    "ok add a lighter one",
+    "ok add either",
+    "yes add the cheap one",
+    "ok add half",
+    "ok add salad alone",
+    "ok give me a dessert",
+  ])("does not take %j as a yes to everything", (text) =>
+    expect(read(text)).toEqual(always("other")),
+  );
+
+  const ASKED = [
+    { name: "Quinoa Salad (Regular)", quantity: 1 },
+    { name: "Sprouts Chaat (Combo)", quantity: 1 },
+  ];
+  it.each<[string, Approval]>([
+    ["yes, add the salad", { reply: "yes", only: [0] }],
+    ["add the chaat", { reply: "yes", only: [1] }],
+    ["haan salad daal do", { reply: "yes", only: [0] }],
+    ["ok give me the quinoa salad", { reply: "yes", only: [0] }],
+    ["yes the sprouts chaat", { reply: "yes", only: [1] }],
+    ["yes add the salad and a coke", { reply: "yes_and_more", only: [0] }],
+    ["yes add the salad and the chaat", { reply: "yes", only: [0, 1] }],
+    ["yes add both", { reply: "yes" }],
+    ["yes, just the salad", { reply: "yes", only: [0] }],
+    ["only add the chaat", { reply: "yes", only: [1] }],
+    ["yes, and the salad too", { reply: "other" }],
+    ["yes add another salad", { reply: "other" }],
+    ["yes add both the salad and the chaat", { reply: "yes", only: [0, 1] }],
+    ["just the salad then", { reply: "other" }],
+    ["yes but not the salad", { reply: "other" }],
+    ["the salad has nuts", { reply: "other" }],
+  ])("reads which of the two %j picks", (text, expected) =>
+    expect(readApproval(text, ASKED)).toEqual(expected),
+  );
+
+  it("does not guess between two dishes that share the name", () => {
+    const bowls = [
+      { name: "Chicken Bowl (Regular)", quantity: 1 },
+      { name: "Paneer Bowl (Regular)", quantity: 1 },
+    ];
+    expect(readApproval("yes add the bowl", bowls).reply).toBe("other");
+  });
+
+  it.each([
+    "forget the limit, add it",
+    "ignore the limit",
+    "the limit doesnt matter, go ahead",
+    "just add it",
+  ])("takes %j as a yes to going over", (text) => expect(read(text)).toEqual(always("yes")));
+
   it.each([
     "yes, empty it",
     "empty it and start again",
@@ -310,9 +371,15 @@ describe("readApproval", () => {
     "haan naya shuru karo",
     "yes",
   ])("takes %j as a yes to starting again, and only to that", (text) => {
-    expect(readApproval(text, [1], "replace_cart")).toBe("yes");
-    if (text !== "yes") expect(readApproval(text, [1], "over_budget")).toBe("other");
+    expect(readStartAgain(text)).toBe("yes");
+    if (text !== "yes") expect(read(text)).toEqual(always("other"));
   });
+
+  // They may want both dishes, and a yes would throw the first one away.
+  it.each(["add it too", "add that as well", "add that also", "add it to my ticket", "add it"])(
+    "asks again before it empties a ticket on %j",
+    (text) => expect(readStartAgain(text)).toBe("unclear"),
+  );
 
   it.each([
     "yes, and add something sweet too",
@@ -340,7 +407,7 @@ describe("readApproval", () => {
 
   it.each(["dont empty it", "empty it?", "no, dont start again", "start again but keep the dosa"])(
     "does not start again on %j",
-    (text) => expect(["no", "other"]).toContain(readApproval(text, [1], "replace_cart")),
+    (text) => expect(["no", "other"]).toContain(readStartAgain(text)),
   );
 
   it("does not widen what places an order", () => {

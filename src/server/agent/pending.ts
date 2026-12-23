@@ -108,7 +108,13 @@ function countDishes(edits: CartEdit[]): Map<string, number> {
   return counts;
 }
 
-export const quantitiesIn = (edits: CartEdit[]): number[] => [...countDishes(edits).values()];
+/** The dishes a question about these edits names, in its order. */
+export const dishesAsked = (edits: CartEdit[], facts: Facts) =>
+  [...countDishes(edits)].map(([id, quantity]) => ({
+    id,
+    quantity,
+    name: facts.get(id)?.name ?? "",
+  }));
 
 type Facts = Map<string, { name: string; price: number; restaurant: Place }>;
 
@@ -138,7 +144,7 @@ export async function findDishes(db: Db, edits: CartEdit[]): Promise<Facts> {
 }
 
 /** What the ticket would cost with these edits, and which limits that breaks. */
-function overruns(edits: CartEdit[], limits: number[], cart: Cart, facts: Facts) {
+export function overruns(edits: CartEdit[], limits: number[], cart: Cart, facts: Facts) {
   const { budget, restaurant } = cart;
   const startsOver = edits.some(
     ({ dish_id, replace_cart }) =>
@@ -158,14 +164,16 @@ function overruns(edits: CartEdit[], limits: number[], cart: Cart, facts: Facts)
     lines.set(dish_id, before + quantity * priceOf(dish_id));
   }
   const total = [...lines.values()].reduce((sum, line) => sum + line, 0);
-  // Starting over drops what they said about the old ticket, but not the budget on their profile.
-  const stands = startsOver ? budget.source === "profile" : !budget.over_budget_accepted;
+  const stated = edits.flatMap(({ max_total }) => max_total ?? []);
+  // Starting over, or a new limit, drops what they said before, but not the budget on their profile.
+  const stands =
+    startsOver || stated.length > 0 ? budget.source === "profile" : !budget.over_budget_accepted;
   const limit = Math.min(
     ...limits,
-    ...edits.flatMap(({ max_total }) => max_total ?? []),
+    ...stated,
     ...(stands && budget.limit !== null ? [budget.limit] : []),
   );
-  return { dear, total: total > limit ? { total, limit } : null };
+  return { dear, total, limit: total > limit ? limit : null };
 }
 
 /** The same sentence twice: with names for the user, and with ids for the model's memory of it. */
@@ -194,10 +202,10 @@ export class Wording {
         lines.askReplaceCart(place(held.from), place(held.to), names.length > 2 ? [] : names),
       );
     }
-    const { dear, total } = overruns(edits, held.limits, cart, facts);
+    const { dear, total, limit } = overruns(edits, held.limits, cart, facts);
     const allDear = dear.length === edits.length;
     // The ticket got smaller in the meantime, so there are no amounts to warn about.
-    if (!total && !allDear) return this.askAgain(held);
+    if (limit === null && !allDear) return this.askAgain(held);
 
     const dearest = countDishes(dear);
     return this.#say(edits, (names, _, nameOf) =>
@@ -211,7 +219,7 @@ export class Wording {
             })),
             dear[0].max_price,
           ),
-        total && lines.overTotal(allDear ? [] : names, total),
+        limit !== null && lines.overTotal(allDear ? [] : names, { total, limit }),
         lines.addAnyway(names.length),
       ]
         .filter(Boolean)

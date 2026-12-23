@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type Lifted, type StatedLimits, withinLimits } from "./limits";
+import type { Cart } from "@/contract/tools";
+import { readLimits, type StatedLimits, withinLimits } from "./limits";
+import type { OpenTurn } from "./store";
 
-const NONE: StatedLimits = { meal: null, dish: null };
+const NONE: StatedLimits = { meal: null, dish: null, unread: false };
 const meal = (rupees: number, fresh = false): StatedLimits => ({
   ...NONE,
   meal: { rupees, fresh },
@@ -11,18 +13,20 @@ const dish = (rupees: number, more: { fresh?: boolean; used?: boolean } = {}): S
   dish: { rupees, fresh: false, used: false, ...more },
 });
 
+const budget = (source: Cart["budget"]["source"], accepted = false) =>
+  ({ limit: 400, source, over_budget_accepted: accepted }) as Cart["budget"];
+
 const held = (
   edit: Partial<Parameters<typeof withinLimits>[0]>,
   limits: StatedLimits,
-  accepted = false,
-  lifted: Lifted | null = null,
+  on = budget(null),
 ) => {
-  const {
-    max_total = null,
-    max_price = null,
-    allow_over_budget = false,
-  } = withinLimits({ dish_id: "D0001", ...edit }, limits, accepted, lifted);
-  return [max_total, max_price, allow_over_budget];
+  const { max_total = null, max_price = null } = withinLimits(
+    { dish_id: "D0001", ...edit },
+    limits,
+    on,
+  );
+  return [max_total, max_price];
 };
 
 describe("the limits an edit carries", () => {
@@ -39,7 +43,7 @@ describe("the limits an edit carries", () => {
     ],
     ["both, when both were stated", {}, { ...meal(500), dish: dish(150).dish }, [500, 150]],
   ])("are %s", (_, edit, limits, [total, price]) => {
-    expect(held(edit, limits)).toEqual([total, price, false]);
+    expect(held(edit, limits)).toEqual([total, price]);
   });
 
   it.each([
@@ -47,27 +51,57 @@ describe("the limits an edit carries", () => {
     ["one they agreed to pass", meal(500), null],
     ["one they state afresh", meal(500, true), 500],
   ])("after a yes to going over, for %s", (_, limits, total) => {
-    expect(held({ max_total: 300 }, limits, true)).toEqual([total, null, false]);
+    expect(held({ max_total: 300 }, limits, budget("request", true))).toEqual([total, null]);
   });
 });
 
-describe("a yes that asks for more", () => {
-  const lifted: Lifted = { edits: [{ dish_id: "D0001", max_total: 400 }], version: 3 };
+describe("words about a limit that code cannot read", () => {
+  const unread = { ...meal(400), unread: true };
 
   it.each([
-    ["a dish they agreed to", "D0001", meal(500), [400, null, true]],
-    ["another dish", "D0002", NONE, [null, null, true]],
-    // "Yes, and a dessert under 150"
+    ["take the model's reading", { max_total: 500 }, budget("request"), 500],
+    ["leave the limit on the ticket as it is", {}, budget("request"), null],
+    ["fall back to the one stated before", {}, budget("profile"), 400],
+  ])("%s", (_, edit, on, total) => expect(held(edit, unread, on)).toEqual([total, null]));
+});
+
+describe("the limits a chat has stated", () => {
+  const start = Date.parse("2026-12-24T10:00:00Z");
+  /** One message a minute. A list holds the tools of a reply. */
+  const chat = (...messages: (string | string[])[]) =>
+    messages.map((message, i) => ({
+      role: typeof message === "string" ? "user" : "assistant",
+      text: typeof message === "string" ? message : "",
+      parts:
+        typeof message === "string"
+          ? []
+          : message.map((tool) => ({ type: "data-step", data: { tool, status: "done" } })),
+      at: new Date(start + i * 60_000),
+    })) as OpenTurn["history"];
+  const minute = (minutes: number) => new Date(start + minutes * 60_000);
+  const added = ["add_to_cart"];
+
+  it.each<[string, (string | string[])[], number | null, number | null]>([
+    ["keep the newest", ["dinner under 400", added, "dinner under 500"], 500, null],
+    ["change the one there is", ["dinner under 400", added, "make it 500"], 500, null],
+    ["change a dish's", ["a dessert under 150", [], "make it 200"], null, 200],
+    ["change the closest", ["dinner under 400", "a dessert under 150", "make it 200"], 400, 200],
+    ["change the closest", ["dinner under 400", "a dessert under 150", "make it 500"], 500, 150],
+    ["take a first one for the meal", ["my limit is 300"], 300, null],
     [
-      "a dish they agreed to, beside a new limit",
-      "D0001",
-      dish(150, { fresh: true }),
-      [400, null, true],
+      "end with an order in the chat",
+      ["dinner under 400", added, "yes", ["place_order"]],
+      null,
+      null,
     ],
-    ["another dish under a new limit", "D0002", dish(150, { fresh: true }), [null, 150, false]],
-    // "Yes, but keep it under 900"
-    ["a dish they agreed to, under a new total", "D0001", meal(900, true), [900, null, false]],
-  ])("covers %s", (_, dish_id, limits, carried) => {
-    expect(held({ dish_id }, limits, false, lifted)).toEqual(carried);
+  ])("%s: %j", (_, messages, total, price) => {
+    const limits = readLimits(chat(...messages), null);
+    expect([limits.meal?.rupees ?? null, limits.dish?.rupees ?? null]).toEqual([total, price]);
+  });
+
+  it("end with an order from the ticket", () => {
+    const history = chat("dinner under 400", added, "a lassi under 100");
+    expect(readLimits(history, minute(1.5))).toMatchObject({ meal: null, dish: { rupees: 100 } });
+    expect(readLimits(history, minute(-60))).toMatchObject({ meal: { rupees: 400 } });
   });
 });

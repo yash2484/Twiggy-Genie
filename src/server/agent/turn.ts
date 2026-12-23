@@ -31,26 +31,28 @@ import type { OpenQuestion } from "../db/schema";
 import { logUnexpected } from "../errors";
 import { addAllergens, findProfile } from "../identity/profiles";
 import { asksToCancel } from "./cancel-request";
-import { readApproval, readReply } from "./consent";
+import { type Approval, readApproval, readReply, readStartAgain } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
 import { DishRefs, type KnownDishes } from "./dish-refs";
 import { describeSituation, RULES } from "./instructions";
-import { type Lifted, readLimits, type StatedLimits, withinLimits } from "./limits";
+import { readLimits, type StatedLimits, withinLimits } from "./limits";
 import { LINES, type Lines, readLanguage } from "./lines";
 import { listNotes, saveNote, usualDishes } from "./memory";
 import { issueView, refusalView, resultView } from "./model-view";
 import type { GenieModel } from "./models";
 import {
   type CartEdit,
+  dishesAsked,
   findDishes,
+  overruns,
   PendingEdits,
   type PendingQuestion,
-  quantitiesIn,
   type Said,
   Wording,
   withoutPermissions,
 } from "./pending";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
+import { raisedLimit, withoutLimit } from "./stated-limit";
 import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
 import type { CallOptions, Toolbox, ToolResult } from "./toolbox";
 import type { weatherIn } from "./weather";
@@ -176,13 +178,11 @@ class Turn {
   readonly #allergyNotes: string[] = [];
   /** Calls to save an allergy that never said which one: cut off, empty or garbled. */
   readonly #unreadAllergyCalls = new Set<string>();
-  readonly #limits: StatedLimits;
+  #limits: StatedLimits = { meal: null, dish: null, unread: false };
   /** Edits that only the user can allow. */
   readonly #pending = new PendingEdits();
-  /** Set when this message agrees to go over the limit and asks for more. Gone with the turn. */
-  #lifted: Lifted | null = null;
-  /** Dishes this turn has tried to put on the ticket. */
-  readonly #tried = new Set<string>();
+  /** What this message said yes to before it asked for more, and what the reply says about it. */
+  #agreed: { edits: CartEdit[]; told: string } | null = null;
   /** Model tools can arrive in parallel. Running them in order keeps the ticket's story straight. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -194,7 +194,6 @@ class Turn {
     const said = turn.history.filter((message) => message.role === "user").map((m) => m.text);
     this.#language = readLanguage(said.reverse());
     this.#lines = LINES[this.#language];
-    this.#limits = readLimits(turn.history);
   }
 
   metrics(): TurnMetrics {
@@ -235,24 +234,70 @@ class Turn {
   // --- The user answered Genie's question. No model is involved. ------------
 
   async #hearAnswer(question: PendingQuestion): Promise<Question | null> {
-    const { kind, edits, cartVersion } = question;
-    const reply = readApproval(this.turn.text, quantitiesIn(edits), kind);
-    if (reply === "yes") return this.#carryOut(question);
+    const { kind, cartVersion } = question;
+    const { reply, edits } =
+      kind === "over_budget"
+        ? await this.#readApproval(question)
+        : { reply: readStartAgain(this.turn.text), edits: question.edits };
     if (reply === "no") return this.#standDown(kind);
-    if (reply !== "other" && (await this.#cartVersion()) === cartVersion) {
-      if (reply === "unclear") {
-        return this.#ask(question, (await this.#wording(edits)).askAgain(question));
-      }
-      if (kind === "over_budget") this.#lifted = { edits, version: cartVersion };
+    const asTheySaw = (await this.#cartVersion()) === cartVersion;
+    // "Its fine" once could mean "leave it". Said again to a question with nothing but the dishes, it
+    // is a yes, unless that would empty a ticket.
+    const settled = reply === "unclear" && question.askedTwice && kind === "over_budget";
+    if (reply === "unclear" && asTheySaw && !settled) {
+      const words = (await this.#wording(edits)).askAgain(question);
+      return this.#ask({ kind, edits, cartVersion, askedTwice: true }, words);
     }
+    const andMore = reply === "yes_and_more" && asTheySaw;
+    if (reply !== "yes" && !settled && !andMore) return this.#converse();
+
+    const added = await this.#runAgreed({ kind, edits, cartVersion });
+    // Lifting one block can reveal the next: a fresh ticket can still be over budget.
+    if (this.#pending.held) return this.#askToLift();
+    if (!andMore) return added ? this.#askToPlace() : null;
+    this.#agreed = { edits, told: this.reply.modelText.trim() };
     return this.#converse();
   }
 
-  async #carryOut(question: PendingQuestion): Promise<Question | null> {
-    const added = await this.#runAgreed(question);
-    // Lifting one block can reveal the next: a fresh ticket can still be over budget.
-    if (this.#pending.held) return this.#askToLift();
-    return added ? this.#askToPlace() : null;
+  /** Reads the answer to "add them anyway?", and which of the edits it is about. */
+  async #readApproval({
+    edits,
+  }: PendingQuestion): Promise<{ reply: Approval["reply"]; edits: CartEdit[] }> {
+    const { text } = this.turn;
+    const facts = await findDishes(this.deps.db, edits);
+    const asked = dishesAsked(edits, facts);
+    const read = (words: string, among = edits) => {
+      const approval = readApproval(words, asked);
+      const only = "only" in approval ? approval.only?.map((i) => asked[i]?.id) : undefined;
+      return {
+        reply: approval.reply,
+        edits: only ? among.filter(({ dish_id }) => only.includes(dish_id)) : among,
+      };
+    };
+
+    // "Make it 1100" answers the question too, when what was asked about fits in that.
+    const raised = raisedLimit(text);
+    if (raised) {
+      const { rupees, per, rest } = raised;
+      const cart = await this.deps.toolbox.call("view_cart", {});
+      if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
+      const { dear, total, limit } = overruns(edits, [], cart.output, facts);
+      const eachDish = per === "dish" || (per === "same" && limit === null);
+      const fits = eachDish
+        ? edits.every(({ dish_id }) => (facts.get(dish_id)?.price ?? 0) <= rupees)
+        : dear.length === 0 && total <= rupees;
+      if (!fits) return { reply: "other", edits };
+      const held = edits.map(({ max_total: _, ...edit }) =>
+        eachDish ? { ...edit, max_price: rupees } : { ...edit, max_total: rupees },
+      );
+      return read(`yes ${rest}`, held);
+    }
+
+    const answer = read(text);
+    if (answer.reply !== "other") return answer;
+    // The price in "yes, and a drink under 100" is about the drink, and says nothing about the yes.
+    const bare = read(withoutLimit(text));
+    return bare.reply === "yes_and_more" ? bare : answer;
   }
 
   /**
@@ -297,16 +342,6 @@ class Turn {
     }
     for (const line of refused) this.#say(line);
     return added.length > 0;
-  }
-
-  /** After "yes, and a coke too" the model does the adding, and it can forget the first half. */
-  async #finishAgreed(): Promise<void> {
-    if (!this.#lifted) return;
-    const { edits, version } = this.#lifted;
-    const left = edits.filter(({ dish_id }) => !this.#tried.has(dish_id));
-    if (left.length === 0) return;
-    this.reply.endText();
-    await this.#runAgreed({ kind: "over_budget", edits: left, cartVersion: version });
   }
 
   #standDown(kind: Exclude<OpenQuestion["kind"], "clarify">): null {
@@ -424,20 +459,23 @@ class Turn {
    * the service ignores it if the ticket changes first. `waits` means the user will be asked.
    */
   async #edit(edit: CartEdit, version: number) {
-    this.#tried.add(edit.dish_id);
     const result = await this.#use("add_to_cart", edit, { cartVersion: version });
     return { ...result, waits: !result.ok && this.#pending.refused(edit, result.refusal) };
   }
 
-  /** An edit the model asked for, held to what the user said and allowed what they agreed to. */
+  /** An edit the model asked for, held to what the user said. */
   async #editForModel(input: z.output<typeof modelCartEdit>): Promise<string> {
-    const accepted = this.#cart?.budget.over_budget_accepted ?? false;
-    const lifted = this.#lifted;
-    const edit = withinLimits(input, this.#limits, accepted, lifted);
-    const result = await this.#edit(edit, lifted?.version ?? (await this.#cartVersion()));
-    if (!result.ok) return refusalView(result.refusal);
-    if (lifted) lifted.version += 1;
-    return resultView("add_to_cart", result.output);
+    const { dish_id, mode, replace_dish_id } = input;
+    const isIt = (other: { dish_id: string }) => other.dish_id === dish_id;
+    // The model may repeat what their yes has just added, and they would get two.
+    if (mode !== "set" && !replace_dish_id && this.#agreed?.edits.some(isIt)) {
+      if (this.#cart?.items.some(isIt)) {
+        return `Not added again: their yes already put [${dish_id}] on the ticket. To change how many, use mode "set" with the full number.`;
+      }
+    }
+    const edit = withinLimits(input, this.#limits, this.#cart?.budget);
+    const result = await this.#edit(edit, await this.#cartVersion());
+    return result.ok ? resultView("add_to_cart", result.output) : refusalView(result.refusal);
   }
 
   // --- The model's part ------------------------------------------------------
@@ -458,6 +496,9 @@ class Turn {
     if (!profile) throw new CommerceError("PROFILE_REQUIRED", "Set up a profile first.");
     if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
     this.#setCart(cart.output);
+    this.#limits = readLimits(history, latest.ok ? new Date(latest.output.placed_at) : null);
+    // A limit on one dish was for the one they have just said yes to.
+    if (this.#agreed && this.#limits.dish) this.#limits.dish.used = true;
     const shown = this.#recallShownDishes();
     const pending = this.#pendingBefore();
     // The question named these, and "just the salad" may mean one that no search has shown.
@@ -489,6 +530,8 @@ class Turn {
 
     let answered = false;
     let free = true;
+    const alreadySaid = this.reply.parts.length;
+    const silent = () => this.reply.parts.length === alreadySaid;
     for (const candidate of models) {
       if (this.deps.signal?.aborted) break;
       try {
@@ -500,12 +543,12 @@ class Turn {
         logUnexpected(`Genie model ${candidate.id}`, error);
         free &&= wasTurnedAway(error);
         // Once something reached the user or the ticket, another model must not start over.
-        if (this.reply.parts.length > 0) break;
+        if (!silent()) break;
       }
     }
     this.reply.endText();
     if (!answered && this.deps.signal?.aborted) return this.#stopShort();
-    if (!answered && this.reply.parts.length === 0) {
+    if (!answered && silent()) {
       if (free) await releaseModelTurn(db, this.turn);
       return this.#stepAside("unavailable");
     }
@@ -518,8 +561,9 @@ class Turn {
     if (question.kind === "clarify") {
       return question.unasked ? { ...question.unasked, state: "unasked" as const } : null;
     }
-    const state = this.#lifted ? ("agreed" as const) : ("open" as const);
-    return { kind: question.kind, edits: question.edits, state };
+    return this.#agreed
+      ? { kind: question.kind, ...this.#agreed, state: "agreed" as const }
+      : { kind: question.kind, edits: question.edits, state: "open" as const };
   }
 
   /** The browser left. The stored reply says how things stand, and asks nothing. */
@@ -538,7 +582,6 @@ class Turn {
       this.reply.say(this.#lines.allergyNotSaved);
       return null;
     }
-    await this.#finishAgreed();
     this.#showDishes();
     if (this.#clarification) {
       const { question, options } = this.#clarification;

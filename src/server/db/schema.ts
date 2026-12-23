@@ -411,6 +411,8 @@ export type OpenQuestion = { askedIn: string } & (
       kind: "over_budget" | "replace_cart";
       edits: ToolInput<"add_to_cart">[];
       cartVersion: number;
+      /** Their last answer could have meant yes or no, so this is the second time. */
+      askedTwice?: true;
     }
   /**
    * Genie asked something only the model can use the answer to. `unasked` was refused in the same

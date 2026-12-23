@@ -1,7 +1,10 @@
 export interface StatedLimit {
   rupees: number;
-  /** "A dessert under 150" is about a dish. "Dinner under 350" is about the meal (ADR 8). */
-  per: "dish" | "meal";
+  /**
+   * "A dessert under 150" is about a dish. "Dinner under 350" is about the meal (ADR 8). "Make it 500"
+   * changes a limit they gave before, so it is about the same thing as that one.
+   */
+  per: "dish" | "meal" | "same";
 }
 
 /**
@@ -33,7 +36,7 @@ const PRICE_A_DISH = new RegExp(
 
 /** The number was about time, people or food, or about one dish of several. */
 const NOT_A_PRICE =
-  /^\s*(min|hour|hr|sec|km|people|persons?|log|guests?|friends|cal|kcal|g(ram|m)?s?\b|%|stars?|per\s+(?!(dish|item|plate|piece|order|meal)\b)|(and|plus|with|aur) (an?|one|two|some|ek|do|\d))/iu;
+  /^\s*(min|hour|hr|sec|km|people|persons?|log|guests?|friends|cal|kcal|ml\b|lit(re|er)|g(ram|m)?s?\b|%|stars?|per\s+(?!(dish|item|plate|piece|order|meal)\b)|(and|plus|with|aur) ((an?|one|two|some|ek|do)\b|\d))/iu;
 
 /** Whole words only, in either script: "कुल" is a total and "कुल्फी" is a dessert. */
 const words = (...patterns: string[]) =>
@@ -108,8 +111,70 @@ const SMALLEST = 20;
 const rupeesIn = ([, digits = "", k]: RegExpExecArray) =>
   Number(digits.replaceAll(",", "")) * (k ? 1000 : 1);
 
+const THE_LIMIT = "(?:(?:the|my|our) )?(?:limit|budget|लिमिट|बजट)";
+const DONE = "(?: (?:now|instead|hai|kardo|kar do|kar de|कर दो|है))*";
+const CHANGES = [
+  `(?:increase|raise|change|set|update|bump|move|extend|stretch) (?:${THE_LIMIT}|it|that) (?:up )?(?:to|at) ${AMOUNT}${MONEY}`,
+  `make (?:${THE_LIMIT}|it|that) (?:to )?${AMOUNT}${MONEY}`,
+  `${THE_LIMIT} (?:(?:is|to|at|of|ko|now) ){0,2}${AMOUNT}${MONEY}`,
+  `${AMOUNT}${MONEY} (?:tak|तक) (?:chalega|chal jayega|the+k hai|thik hai|ok(?:ay)?|kardo|kar do|चलेगा|ठीक है|कर दो)`,
+  `i mean(?:t)? (?:${BEFORE} )?${AMOUNT}${MONEY}(?: ${A_DISH})?`,
+].map(
+  (change) =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{M}\d])${change.replaceAll(" ", String.raw`\s+`)}${DONE}(?![\p{L}\p{M}\d])`,
+      "iu",
+    ),
+);
+/** "Make it 12" is a count. Only words such as "limit" make a small number a price. */
+const SMALLEST_WITHOUT_WORDS = 100;
+
+const inWesternDigits = (text: string) =>
+  text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
+
+/** A limit put in place of an earlier one, such as "make it 500", and what else the message says. */
+export function raisedLimit(text: string): (StatedLimit & { rest: string }) | null {
+  const plain = inWesternDigits(text);
+  if (PER_PERSON.test(plain)) return null;
+  for (const change of CHANGES) {
+    const match = change.exec(plain);
+    if (!match) continue;
+    const [words] = match;
+    const rupees = rupeesIn(match);
+    const after = plain.slice(match.index + words.length);
+    const least = /limit|budget|लिमिट|बजट/iu.test(words) ? SMALLEST : SMALLEST_WITHOUT_WORDS;
+    if (rupees < least || NOT_A_PRICE.test(after)) return null;
+    const aDish = new RegExp(`${A_DISH}$`, "iu").test(words) || DISH_AFTER.test(after);
+    // "200 each for 4 people" is a price for each person.
+    if (aDish && SOME_PEOPLE.test(plain)) return null;
+    const per = aDish ? "dish" : WHOLE_BILL.test(plain) ? "meal" : "same";
+    return { rupees, per, rest: `${plain.slice(0, match.index)} ${after}` };
+  }
+  return null;
+}
+
+/** "Yes, and a drink under 100" without the price, so that what is left can be read as a reply. */
+export function withoutLimit(text: string): string {
+  return LIMITS.reduce(
+    (left, pattern) => left.replace(pattern, (...match) => match.at(-1).rest),
+    inWesternDigits(text),
+  );
+}
+
+/** Whether the words are about a limit at all, even one that code cannot read. */
+export const mentionsLimit = (text: string): boolean => MENTIONS_A_LIMIT.test(text);
+const MENTIONS_A_LIMIT = words(
+  "limit",
+  "budget(?![ -]friendly)",
+  "(?:rupees|rs|hundred|thousand) (?:more|extra|zyada)",
+  "लिमिट",
+  "बजट",
+);
+
 export function statedLimit(text: string): StatedLimit | null {
-  const plain = text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
+  const raised = raisedLimit(text);
+  if (raised) return { rupees: raised.rupees, per: raised.per };
+  const plain = inWesternDigits(text);
   const found = [
     ...LIMITS.flatMap((pattern) => [...plain.matchAll(pattern)]),
     // "add 1 each" is a count, so it must not count as a second amount.
