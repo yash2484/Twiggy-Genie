@@ -13,16 +13,27 @@ describe("statedLimit", () => {
     ["raise it to 2k", 2000, "same"],
     ["limit 1100 kar do", 1100, "same"],
     ["1100 tak chalega", 1100, "same"],
+    ["1100 is fine", 1100, "same"],
+    ["up to 1100 is ok", 1100, "same"],
+    ["i can go up to 1100", 1100, "same"],
+    ["1100 kar do", 1100, "same"],
     ["my budget is 1100 now", 1100, "meal"],
     ["I meant 400 each", 400, "dish"],
   ])("reads %j as %i, %s", (text, rupees, per) =>
     expect(statedLimit(text)).toMatchObject({ rupees, per }),
   );
 
-  it.each(["make it 2", "make it two", "make it 300 ml", "make it 40 minutes"])(
-    "does not take %j as a limit",
-    (text) => expect(statedLimit(text)).toBeNull(),
-  );
+  it.each([
+    "make it 2",
+    "make it two",
+    "make it 300 ml",
+    "make it 40 minutes",
+    "2 is fine",
+    "40 minutes is fine",
+    "dont make it 600",
+    "change it to 500 mg road",
+    "i can do 500 steps",
+  ])("does not take %j as a limit", (text) => expect(statedLimit(text)).toBeNull());
 
   it("keeps what else a raised limit came with", () => {
     expect(raisedLimit("increase the limit to 1100 and add both")?.rest.trim()).toBe(

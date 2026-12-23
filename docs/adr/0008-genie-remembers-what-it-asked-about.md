@@ -22,10 +22,12 @@ Three mistakes. "Under 400" was about each dish, and Genie held the whole ticket
 | The user says                                  | It limits                         | Sent as     | It lasts                                     |
 | ---------------------------------------------- | --------------------------------- | ----------- | -------------------------------------------- |
 | "a dessert under 150", "under 300 each"        | The price of each dish Genie adds | `max_price` | Until a dish is added. A swap still keeps it |
-| "dinner under 350", "keep the total under 500" | The whole ticket                  | `max_total` | Until the order is placed                    |
+| "dinner under 350", "keep the total under 500" | The whole ticket                  | `max_total` | Until an order, from the chat or the ticket  |
 | Nothing, but the profile has a budget          | The whole ticket                  | -           | Always                                       |
 
-Code reads the limit from the user's words. The model's own `max_total` counts only when code found no limit in them.
+Code reads the limit from the user's words. The model's own `max_total` counts only when code found no limit in them, or when they said something about a limit that code could not read, such as "a hundred more is ok".
+
+"Make it 500", "my limit is 1100 now" and "I meant 400 each" replace a limit. If the words do not say which one, it is the one closest to the new amount.
 
 `max_price` is checked only when a dish is new to the ticket. "Make it two" is about a dish they already accepted.
 
@@ -39,14 +41,18 @@ A reply has room for one question. If the model ended on its own, such as "Want 
 
 This applies to questions about the ticket. Placing an order still needs a bare yes, because it spends money.
 
-| The reply                                                                             | Read as                                                                                                   |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| "yes", "add it anyway", "its alright, add both"                                       | Yes. Code adds exactly the dishes it asked about, and no model runs                                       |
-| "yes, and a coke too", "its alright, add one of each" when Genie asked about one dish | Yes to going over the limit, and more. The model does the rest, and edits in this turn may pass the limit |
-| "its alright", "hmm"                                                                  | Unclear. Code asks the same thing in fewer words                                                          |
-| "add a cheaper one", "is it spicy?"                                                   | Something else. The model answers, and nothing is lifted                                                  |
+| The reply                                                                             | Read as                                                                                                       |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| "yes", "add it anyway", "its alright, add both", "forget the limit"                   | Yes. Code adds exactly the dishes it asked about, and no model runs                                           |
+| "yes, add the salad" when Genie asked about a salad and a chaat                       | Yes to the salad only                                                                                         |
+| "make it 1100", "I meant 400 each"                                                    | Yes, if what Genie asked about fits the new limit                                                             |
+| "yes, and a coke too", "its alright, add one of each" when Genie asked about one dish | Yes, and more. Code adds what it asked about, and then the model does the rest                                |
+| "its alright", "great"                                                                | Unclear. Code asks the same thing in fewer words, and takes the same answer to that as a yes                  |
+| "ok add a lighter one", "yes add a coke", "is it spicy?"                              | Something else. The model answers, and nothing is agreed. The coke could be instead of what Genie asked about |
 
-After "yes, and more", code checks that every dish they agreed to was tried, and adds any that the model forgot.
+A yes covers the dishes in the question and nothing else. What the user asks for on top is held to their limits like any other edit, so it can lead to a question of its own. The model is told what code has just added. If it adds one of those dishes again, code refuses, because the user would get two.
+
+"Shall I empty it and start again?" is stricter, because a wrong yes throws dishes away. "Add it too" wants both restaurants, so Genie asks again. Only a plain yes or the question's own words, such as "yes, empty it", will do.
 
 ### If things changed in between
 
@@ -58,6 +64,10 @@ The permission belongs to the ticket that was on screen, as before. If the ticke
 - The model still cannot set `allow_over_budget` or `replace_cart`, and still never sees a confirmation id.
 - Every order needs a fresh quote and a yes to it. An order over a limit or above ₹2,000 needs two.
 
+## What we tried first
+
+The first version lifted the limit for the whole turn after "yes, and more" and left the adding to the model. A reviewer who had not written it found that "ok add a lighter one" then added both refused dishes, and that a yes about one dish's price also passed the budget. Doing the agreed part first, in code, removed both and needs less code.
+
 ## Cost
 
-After "yes, and more", the model picks the edits while the limit is lifted, so it could put something on the ticket the user did not mean. That costs a tap to undo. It cannot order.
+The app understands a fixed set of phrases. Anything else goes to the model, which can answer but cannot lift a limit, so an unusual yes costs one more question. We chose that over a model call that decides what the user agreed to.

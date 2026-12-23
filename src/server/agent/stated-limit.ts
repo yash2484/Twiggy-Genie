@@ -117,6 +117,9 @@ const CHANGES = [
   `(?:increase|raise|change|set|update|bump|move|extend|stretch) (?:${THE_LIMIT}|it|that) (?:up )?(?:to|at) ${AMOUNT}${MONEY}`,
   `make (?:${THE_LIMIT}|it|that) (?:to )?${AMOUNT}${MONEY}`,
   `${THE_LIMIT} (?:(?:is|to|at|of|ko|now) ){0,2}${AMOUNT}${MONEY}`,
+  `i can (?:go|spend|do|stretch) (?:up ?to |to )?${AMOUNT}${MONEY}`,
+  `(?:up ?to )?${AMOUNT}${MONEY} is (?:ok(?:ay)?|fine|good|alright|all right)`,
+  `${AMOUNT}${MONEY} (?:kardo|kar do|कर दो)`,
   `${AMOUNT}${MONEY} (?:tak|तक) (?:chalega|chal jayega|the+k hai|thik hai|ok(?:ay)?|kardo|kar do|चलेगा|ठीक है|कर दो)`,
   `i mean(?:t)? (?:${BEFORE} )?${AMOUNT}${MONEY}(?: ${A_DISH})?`,
 ].map(
@@ -128,6 +131,12 @@ const CHANGES = [
 );
 /** "Make it 12" is a count. Only words such as "limit" make a small number a price. */
 const SMALLEST_WITHOUT_WORDS = 100;
+
+/** "Don't make it 600" */
+const REFUSED = /(?<!\p{L})(?:don['’]?t|not|never|mat)\s+$/iu;
+/** Any other word makes it something else, such as "change it to 500 MG Road". */
+const ENDS_THE_AMOUNT =
+  /^\s*(?:$|[^\p{L}\p{M}\d\s]|(?:and|plus|aur|then|so|but|please|pls|total|in all|each|per|for|or|with|max|maximum|only|if|और)(?![\p{L}\p{M}]))/iu;
 
 const inWesternDigits = (text: string) =>
   text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
@@ -142,8 +151,10 @@ export function raisedLimit(text: string): (StatedLimit & { rest: string }) | nu
     const [words] = match;
     const rupees = rupeesIn(match);
     const after = plain.slice(match.index + words.length);
-    const least = /limit|budget|लिमिट|बजट/iu.test(words) ? SMALLEST : SMALLEST_WITHOUT_WORDS;
-    if (rupees < least || NOT_A_PRICE.test(after)) return null;
+    if (REFUSED.test(plain.slice(0, match.index)) || NOT_A_PRICE.test(after)) return null;
+    const named = /limit|budget|लिमिट|बजट/iu.test(words);
+    if (rupees < (named ? SMALLEST : SMALLEST_WITHOUT_WORDS)) return null;
+    if (!named && !ENDS_THE_AMOUNT.test(after)) return null;
     const aDish = new RegExp(`${A_DISH}$`, "iu").test(words) || DISH_AFTER.test(after);
     // "200 each for 4 people" is a price for each person.
     if (aDish && SOME_PEOPLE.test(plain)) return null;

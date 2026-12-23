@@ -337,6 +337,15 @@ describe("readApproval", () => {
     ["yes add the salad and the chaat", { reply: "yes", only: [0, 1] }],
     ["yes add both", { reply: "yes" }],
     ["yes, just the salad", { reply: "yes", only: [0] }],
+    ["yes the salad only", { reply: "yes", only: [0] }],
+    ["add the chaat one", { reply: "yes", only: [1] }],
+    ["ill take the salad", { reply: "yes", only: [0] }],
+    ["i'll take both", { reply: "yes" }],
+    ["lets go with both", { reply: "yes" }],
+    ["yes and fries", { reply: "yes_and_more" }],
+    ["yes the salad, and fries", { reply: "yes_and_more", only: [0] }],
+    ["its okay to go over", { reply: "yes" }],
+    ["yes only", { reply: "other" }],
     ["only add the chaat", { reply: "yes", only: [1] }],
     ["yes, and the salad too", { reply: "other" }],
     ["yes add another salad", { reply: "other" }],
@@ -346,6 +355,10 @@ describe("readApproval", () => {
     ["the salad has nuts", { reply: "other" }],
   ])("reads which of the two %j picks", (text, expected) =>
     expect(readApproval(text, ASKED)).toEqual(expected),
+  );
+
+  it.each(["yes add both", "yes add them"])("takes %j as both of one dish", (text) =>
+    expect(readApproval(text, [{ name: "Mango Lassi", quantity: 2 }])).toEqual({ reply: "yes" }),
   );
 
   it("does not guess between two dishes that share the name", () => {
@@ -369,16 +382,29 @@ describe("readApproval", () => {
     "start over",
     "ok start a new one",
     "haan naya shuru karo",
+    "haan khali kar do",
+    "yes, replace it",
     "yes",
   ])("takes %j as a yes to starting again, and only to that", (text) => {
     expect(readStartAgain(text)).toBe("yes");
     if (text !== "yes") expect(read(text)).toEqual(always("other"));
   });
 
+  it("takes the dish it names with a yes as a yes to starting again", () =>
+    expect(readStartAgain("yes add it")).toBe("yes"));
+
   // They may want both dishes, and a yes would throw the first one away.
-  it.each(["add it too", "add that as well", "add that also", "add it to my ticket", "add it"])(
-    "asks again before it empties a ticket on %j",
-    (text) => expect(readStartAgain(text)).toBe("unclear"),
+  it.each([
+    "add it too",
+    "add that as well",
+    "add that also",
+    "add it to my ticket",
+    "add it",
+    "yes add it too",
+    "yes add it to my ticket",
+    "yes add both",
+  ])("asks again before it empties a ticket on %j", (text) =>
+    expect(readStartAgain(text)).toBe("unclear"),
   );
 
   it.each([
@@ -395,6 +421,8 @@ describe("readApproval", () => {
   it.each([
     "yes and something else",
     "yes and something cheaper",
+    "ok and forget it",
+    "yes and forget the salad",
     "yes and something less spicy",
     "yes, something sweet",
     "add something sweet",

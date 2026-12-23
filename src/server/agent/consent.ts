@@ -236,6 +236,7 @@ type Part =
   | "joiner"
   | "also"
   | "too"
+  | "there"
   | "filler";
 
 /** Verbs that follow a dish: "ek coke bhi daal do". There they ask for it and agree to nothing. */
@@ -305,6 +306,10 @@ const APPROVAL: Record<Part, string[]> = {
     ...["i dont mind", "im ok with", "im okay with", "im fine with"].map(
       (so) => `${so} going over`,
     ),
+    ...["its ok to", "its okay to", "its fine to", "you can"].flatMap((so) => [
+      `${so} go over`,
+      `${so} go over the limit`,
+    ]),
     ...["limit", "budget"].flatMap((limit) => [
       ...["forget", "ignore", "never mind", "nevermind", "dont worry about"].flatMap((so) =>
         ["", "the ", "my "].map((the) => `${so} ${the}${limit}`),
@@ -328,7 +333,19 @@ const APPROVAL: Record<Part, string[]> = {
   only: ["just", "only", "sirf", "सिर्फ"],
   add: [...VERBS_AFTER_A_DISH, "add"],
   // These need something after them.
-  ask: ["order", "send", "give me", "get me", "i want", "ill have"],
+  ask: [
+    ...["order", "send", "give me", "get me", "i want"],
+    ...["ill have", "ill take", "i will have", "i will take"],
+    ...[
+      "go with",
+      "go for",
+      "go ahead with",
+      "lets go with",
+      "lets go for",
+      "lets do",
+      "lets have",
+    ],
+  ],
   it: ["it", "that", "this", "isko", "ise", "ye", "yeh", "wo", "woh", "इसे", "ये"],
   both: [
     "both",
@@ -345,6 +362,7 @@ const APPROVAL: Record<Part, string[]> = {
   joiner: ["and", "and also", "plus", "aur", "aur bhi", "और"],
   also: ["also"],
   too: ["too", "as well", "bhi", "भी"],
+  there: ["cart", "ticket", "order"].flatMap((it) => [`to the ${it}`, `to my ${it}`]),
   filler: [
     ...POLITE,
     "anyway",
@@ -354,12 +372,6 @@ const APPROVAL: Record<Part, string[]> = {
     "phir bhi",
     "fir bhi",
     "for me",
-    "to the cart",
-    "to my cart",
-    "to the ticket",
-    "to my ticket",
-    "to the order",
-    "to my order",
     "chahiye",
   ],
 };
@@ -394,7 +406,7 @@ const DETERMINERS = new Set(
 const NOT_A_DISH = new Set(
   [
     "no not dont nope nah never nothing none nahi nahin nai na mat but instead only just without",
-    "except remove cheaper less smaller anything else other different rather wait",
+    "forget ignore avoid keep undo except remove cheaper less smaller anything else other different rather wait",
     "hold stop cancel leave skip drop delete replace swap change switch later maybe if or unless",
     "lekin magar par agar sirf sasta kam kum hata hatao badal badlo chhodo chodo rehne rahne ruko",
     "नहीं नही ना मत लेकिन मगर पर सिर्फ सस्ता कम हटा हटाओ बदल रुको",
@@ -441,7 +453,7 @@ function dishAt(tokens: string[], start: number, previous?: Part) {
 
   const verbBefore = previous === "add" || previous === "ask";
   const joined = previous === "joiner" || previous === "also";
-  const wanted = verbBefore || verb !== undefined || too || (joined && determiner !== undefined);
+  const wanted = verbBefore || joined || verb !== undefined || too;
   return { determiner, words, too, verb: verb !== undefined, wanted, end };
 }
 
@@ -449,7 +461,9 @@ function dishAt(tokens: string[], start: number, previous?: Part) {
 function dishNamed(words: string[], asked: AskedDish[]): number | null {
   const fits = asked.flatMap(({ name }, i) => {
     const inName = new Set(tokenize(name));
-    return words.every((word) => inName.has(word)) ? [i] : [];
+    // "The paneer one"
+    const said = words.at(-1) === "one" ? words.slice(0, -1) : words;
+    return said.length > 0 && said.every((word) => inName.has(word)) ? [i] : [];
   });
   return fits.length === 1 ? (fits[0] ?? null) : null;
 }
@@ -478,7 +492,9 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
     if (known) {
       i += known.words.length;
       if (known.part === "filler") continue;
-      if (known.part === "too") {
+      if (known.part === "there") {
+        parts.add("there");
+      } else if (known.part === "too") {
         if (previous === "more") onTop = true;
         parts.add("too");
       } else if (known.part === "more") {
@@ -508,14 +524,15 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
     }
     i = dish.end;
   }
-  const brokeOff = previous === "joiner" || previous === "ask" || previous === "only";
+  const brokeOff =
+    previous === "joiner" || previous === "ask" || (previous === "only" && named.size === 0);
   return brokeOff ? null : { parts, named, onTop };
 }
 const THE_ONE = new Set(["the", "a", "an", "one", "ek", "एक"]);
 
 /** "Shall I empty it and start again?" answered in its own words. Only there do they mean yes. */
 const START_AGAIN =
-  /(?<![\p{L}\p{M}])(?:(?:empty|clear) (?:it|that|the (?:ticket|cart))|start (?:again|over|afresh|fresh|a new (?:one|ticket))|naya (?:ticket )?(?:shuru|start) (?:karo|kar ?do))(?![\p{L}\p{M}])/giu;
+  /(?<![\p{L}\p{M}])(?:(?:empty|clear|replace) (?:it|that|the (?:ticket|cart))|khali kar ?do|start (?:again|over|afresh|fresh|a new (?:one|ticket))|naya (?:ticket )?(?:shuru|start) (?:karo|kar ?do))(?![\p{L}\p{M}])/giu;
 
 const ONLY_THUMBS_UP = /^\s*(?:(?:👍|👌|✅|✔)\p{Emoji_Modifier}?\uFE0F?\s*)+$/u;
 
@@ -524,8 +541,8 @@ const REFERS_BACK: Part[] = ["it", ...NAMES_THEM];
 
 /** Whether "both" or "one of each" means exactly the dishes in the question. */
 const MEANS_THEM_ALL: [Part, (asked: AskedDish[]) => boolean][] = [
-  ["both", (asked) => asked.length === 2],
-  ["all", (asked) => asked.length >= 2],
+  ["both", (asked) => asked.length === 2 || (asked.length === 1 && asked[0]?.quantity === 2)],
+  ["all", (asked) => asked.length >= 2 || asked.some(({ quantity }) => quantity > 1)],
   ["each", (asked) => asked.length >= 2 && asked.every(({ quantity }) => quantity === 1)],
 ];
 
@@ -582,8 +599,8 @@ export function readStartAgain(text: string): Reply | "unclear" {
   const reading = readParts(text.replace(START_AGAIN, "yes"), []);
   if (typeof reading === "string") return reading;
   const { parts } = reading;
-  const keepsToTheQuestion = [...parts].every((part) => part === "agree" || part === "joiner");
-  if (keepsToTheQuestion) return "yes";
+  const plain: Part[] = ["agree", "joiner", "add", "it"];
+  if (parts.has("agree") && [...parts].every((part) => plain.includes(part))) return "yes";
   return parts.has("more") || parts.has("amount") || parts.has("only") ? "other" : "unclear";
 }
 
