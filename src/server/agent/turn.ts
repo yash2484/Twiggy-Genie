@@ -122,12 +122,15 @@ export async function takeTurn(
   write({ type: "start", messageId });
   const run = new Turn(turn, deps, new ReplyWriter(write));
   const question = await run.answer();
+  // A browser that left may still show the start of this reply, but not the question it ends on. Under
+  // another id, a yes from there answers nothing until the whole reply has been loaded.
+  const id = deps.signal?.aborted ? randomUUID() : messageId;
   const store = () =>
     closeTurn(deps.db, turn, {
-      id: messageId,
+      id,
       parts: run.reply.parts,
       modelText: run.reply.modelText.trim(),
-      question: question && { ...question, askedIn: messageId },
+      question: question && { ...question, askedIn: id },
     });
   try {
     await store().catch(store);
@@ -387,12 +390,13 @@ class Turn {
     let answered = false;
     let free = true;
     for (const candidate of models) {
+      if (this.deps.signal?.aborted) break;
       try {
         await this.#generate(candidate, situation, messages);
         answered = true;
         break;
       } catch (error) {
-        if (this.deps.signal?.aborted) return null;
+        if (this.deps.signal?.aborted) break;
         logUnexpected(`Genie model ${candidate.id}`, error);
         free &&= wasTurnedAway(error);
         // Once something reached the user or the ticket, another model must not start over.
@@ -400,11 +404,21 @@ class Turn {
       }
     }
     this.reply.endText();
+    if (!answered && this.deps.signal?.aborted) return this.#stopShort();
     if (!answered && this.reply.parts.length === 0) {
       if (free) await releaseModelTurn(db, this.turn);
       return this.#stepAside("unavailable");
     }
     return this.#wrapUp(answered);
+  }
+
+  /** The browser left. The stored reply says how things stand, and asks nothing. */
+  async #stopShort(): Promise<null> {
+    // The SDK does not wait for the tools it started, and what they did belongs in the reply.
+    await this.#queue;
+    const { allergyNotSaved, stopped } = this.#lines;
+    this.reply.say((await this.#missedAnAllergy()) ? allergyNotSaved : stopped);
+    return null;
   }
 
   /** Decides what the reply ends on. At most one question, so a yes can mean only one thing. */

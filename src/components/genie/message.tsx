@@ -22,11 +22,13 @@ function toBlocks(parts: GenieMessage["parts"]): Block[] {
 export function Message({
   message,
   live,
+  photoNote,
   onChoose,
 }: {
   message: GenieMessage;
   /** Still being written. */
   live: boolean;
+  photoNote: boolean;
   /** Only for the last message: an old question can no longer be answered. */
   onChoose: ((answer: string) => void) | null;
 }) {
@@ -55,7 +57,7 @@ export function Message({
               </p>
             );
           case "data-dishes":
-            return <Suggestions key={index} dishes={part.data.dishes} />;
+            return <Suggestions key={index} dishes={part.data.dishes} photoNote={photoNote} />;
           case "data-choices":
             return onChoose ? (
               <div key={index} className="flex flex-wrap gap-2">

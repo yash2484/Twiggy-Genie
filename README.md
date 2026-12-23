@@ -52,7 +52,7 @@ For a production build, run `npm run build` and then `npm start`. To use another
 The app runs on Vercel with a Neon Postgres database. `vercel.json` puts the functions in Singapore, so create the database there too.
 
 1. Import the repository in Vercel, and add Neon from the Storage tab. That sets `DATABASE_URL`.
-2. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production, then deploy.
+2. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production, then deploy. Keep **Enable access to System Environment Variables** on in the project's Environment Variables settings, or set `APP_URL` to the public address yourself, because without either the app takes its address to be `http://localhost:3000`.
 3. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`.
 4. In the project's Firewall, limit `/api/eval/token` and `/api/auth/sign-in/anonymous` per IP address. Each new user gets a share of Genie's daily messages.
 

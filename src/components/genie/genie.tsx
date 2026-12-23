@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
+import { hasPhoto } from "../food/dish-photo";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
@@ -32,6 +33,11 @@ const transport = new DefaultChatTransport<GenieMessage>({
 function textOf(message: GenieMessage | undefined): string {
   return message?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
 }
+
+const showsPhotos = ({ parts }: GenieMessage) =>
+  parts.some(
+    (part) => part.type === "data-dishes" && part.data.dishes.some((d) => hasPhoto(d.name)),
+  );
 
 /** A pause between parts, and "2 Masala Dosa" where the page shows "2 × Masala Dosa". */
 function readable(message: GenieMessage): string {
@@ -108,6 +114,8 @@ function Conversation({
 
   const lastAsked = messages.findLast(({ role }) => role === "user");
   const empty = messages.length === 0;
+  // Under every group it would be noise, so it stays with the newest photos.
+  const photoNoteAt = messages.findLastIndex(showsPhotos);
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-4rem-var(--dock-height,0px))] max-w-3xl flex-col px-4 sm:px-6">
       {empty ? (
@@ -135,6 +143,7 @@ function Conversation({
                   key={message.id}
                   message={message}
                   live={last && busy}
+                  photoNote={index === photoNoteAt}
                   onChoose={last && !busy ? (choice) => send(choice) : null}
                 />
               );
