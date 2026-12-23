@@ -4,15 +4,41 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                               |
-| --------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                        |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                           |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                    |
-| 3. Genie                          | **INCONCLUSIVE**  | Nothing blocks at `d6a9c4a`, with a stand-in model. Never run with a real one |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                                  |
+| Phase                             | Gate              | What is missing                                                  |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                           |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                              |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment       |
+| 3. Genie                          | **INCONCLUSIVE**  | Nothing blocks, with a stand-in model. Never run with a real one |
+| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                     |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 23 Dec 2026: everything built so far is on `main`
+
+PRs 1 to 5 are merged, each after CI and an independent review of its content. `main` is at `1d0ed89`, and CI passed there.
+
+| PR  | What                                | Reviewer                        | Verdict                                            |
+| --- | ----------------------------------- | ------------------------------- | -------------------------------------------------- |
+| 2   | Small findings of the seventh check | Opus 5.6, with the group orders | Ready                                              |
+| 3   | Group orders                        | A new Opus 5.6, of `a0f5ac3`    | Ready. The two checks before it are below          |
+| 4   | Dish photos and credits             | A new Opus 5.6, of `7a80d0f`    | Ready. All 46 licences and authors match           |
+| 5   | Vercel setup                        | The same reviewer, of `d9a4373` | Ready, with Vercel's settings imitated on a laptop |
+
+A test of a friend's pick racing the host's order failed once on a busy computer. It assumed that a request reaches the lock within 80 ms. It now waits for the lock itself. The app was right both times.
+
+**Leftovers of those reviews**, on `fix/review-leftovers`, written by an Opus 5.6 and reviewed by the orchestrator, who did not write them:
+
+- Vercel may end Genie's reply when the browser leaves, so an abandoned chat stops using the model. This is on for the chat and the order events only. Vercel can end such a function outright, and an order must never be cut off.
+- Testing that showed faults that were there before: a reply cut off by a closed tab did not wait for a tool that was running, gave no warning about an allergy that was not saved, and could leave a second question open that nobody had read. Eight of the 11 new tests failed on the old code.
+- Orders says "We cannot tell yet if your order went through" instead of "No orders yet" while an answer is lost.
+- A photo that fails to load shows the soup icon, and the chat says that photos show the kind of dish.
+
+**Not tested:** Vercel's own cancellation, which needs a deployment.
+
+**Accepted for now:** an older order opened from Orders ends a doubt that came from Genie when the ticket never had the quote. A first yes that arrives very late, after a new review, can lead to "Nothing was ordered" about the new quote although the first one became an order. There is still only one order, and Orders shows it.
+
+**Next:** the Genie key, the first real conversations, all 40 evals, then the deployment.
 
 ## 23 Dec 2026: independent checks of group orders
 
