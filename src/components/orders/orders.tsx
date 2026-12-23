@@ -29,7 +29,8 @@ const day = new Intl.DateTimeFormat("en-IN", {
 });
 
 export function Orders() {
-  const { data, error, isPending, refetch } = useQuery({
+  const { unsure } = useTicket();
+  const { data, error, isPending, isFetching, refetch } = useQuery({
     queryKey: ["orders"],
     queryFn: api.orders,
     refetchInterval: ({ state }) =>
@@ -51,6 +52,19 @@ export function Orders() {
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
         </div>
+      ) : data.orders.length === 0 && unsure ? (
+        // The ticket sends people here to find out, and "no orders" could be a lie.
+        <Notice
+          title="We cannot tell yet if your order went through"
+          action={
+            <Button pending={isFetching} onClick={() => refetch()}>
+              Look again
+            </Button>
+          }
+        >
+          The answer to your last order got lost on the way. If it went through, it will show up
+          here.
+        </Notice>
       ) : data.orders.length === 0 ? (
         <Notice
           title="No orders yet"
