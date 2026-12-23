@@ -34,9 +34,9 @@ export class ReplyWriter {
   }
 
   /** A whole sentence from the host, in a paragraph of its own. */
-  say(line: string): void {
+  say(line: string, forModel = line): void {
     this.endText();
-    this.text(line);
+    this.text(line, forModel);
     this.endText();
   }
 
