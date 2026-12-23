@@ -8,11 +8,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
 import { CommerceError } from "@/contract/errors";
 import type { ToolInput, ToolName } from "@/contract/tools";
+import { asksToCancel } from "@/server/agent/cancel-request";
 import { listNotes, saveNote } from "@/server/agent/memory";
 import type { GenieChunk } from "@/server/agent/reply-writer";
 import { latestConversation, openTurn } from "@/server/agent/store";
 import type { Toolbox } from "@/server/agent/toolbox";
-import { asksToCancel, takeTurn } from "@/server/agent/turn";
+import { takeTurn } from "@/server/agent/turn";
 import { conversations, memories, messages, orders, quotes } from "@/server/db/schema";
 import { findProfile, profileInputSchema, saveProfile } from "@/server/identity/profiles";
 import { type Customer, newCustomer, newRestaurant, seedCatalogue } from "./support/commerce";
@@ -162,6 +163,9 @@ function chatWith(customer: Customer) {
   };
 }
 
+const ticketsIn = (chunks: GenieChunk[]) =>
+  chunks.flatMap((chunk) => (chunk.type === "data-ticket" ? [chunk.data] : []));
+
 const ordersOf = (customer: Customer) =>
   db.select().from(orders).where(eq(orders.userId, customer.userId));
 
@@ -291,6 +295,7 @@ describe("a yes whose answer gets lost", () => {
     const breaks: Breaks = (tool) => (tool === "place_order" ? "before" : undefined);
     const reply = await chat.send("yes", [], { breaks });
     expect(reply.says).toContain("cannot tell whether that went through");
+    expect(ticketsIn(reply.chunks).at(-1)).toEqual({ kind: "unsure" });
     log.mockRestore();
   });
 
@@ -306,6 +311,7 @@ describe("a yes whose answer gets lost", () => {
     });
     expect(await ordersOf(customer)).toHaveLength(1);
     expect(reply.says).toContain("That order went through");
+    expect(ticketsIn(reply.chunks).at(-1)).toEqual({ kind: "unsure" });
     expect(reply.says).not.toContain("try that again");
     log.mockRestore();
   });
@@ -383,7 +389,7 @@ describe("a reply that cannot be stored", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { customer, chat } = await askedToPlace(2_100);
     const reply = await chat.send("yes", [], { db: failing(2) });
-    expect(reply.says).toContain("I could not save that question");
+    expect(reply.says).toContain("may not have been saved");
     await chat.send("yes", [{ say: "Yes to what?" }]);
     expect(await ordersOf(customer)).toHaveLength(0);
     log.mockRestore();
@@ -642,6 +648,17 @@ describe("what the model gets", () => {
     ["I want it cancelled", true],
     ["is order cancel kar do", true],
     ["is order ko cancel karo", true],
+    ["has it shipped? if not cancel it", true],
+    ["You did not cancel it, please do", true],
+    ["cancel nahi kiya abhi tak? karo", true],
+    ["order cancel nahi hua", true],
+    ["I never asked you to cancel", false],
+    ["I did not ask you to cancel", false],
+    ["cancel nahi karo", false],
+    ["I didn't ask you to cancel", false],
+    ["मत कैंसल करो", false],
+    ["mat cancel karo", false],
+    ["कैंसल करो", true],
     ["was it cancelled? if not, cancel it", true],
     ["cancel kyun nahi kar rahe", true],
     ["order cancel nahi karna", false],
@@ -861,6 +878,69 @@ describe("an allergy the model could not save", () => {
     expect(reply.says).toContain("I could not save that allergy");
     expect(reply.says).not.toContain("Shall I place the order?");
     log.mockRestore();
+  });
+
+  it("remembers that one was cut off when a second model takes over", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const reply = await chatWith(customer).send("I am allergic to mango and peanut. Add this", [
+      [{ cutOff: "add_allergy" }],
+      [{ call: allergy("peanut") }, add(dish.dish_id), { say: "Added." }],
+    ]);
+    expect(reply.says).toContain("I could not save that allergy");
+    expect(reply.says).not.toContain("Shall I place the order?");
+    log.mockRestore();
+  });
+
+  it("does not pass as a note about taste", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const noted: Step = { call: ["remember", { note: "user is allergic to mango" }] };
+    const reply = await chatWith(customer).send("I am allergic to mango. Add this", [
+      noted,
+      add(dish.dish_id),
+      { say: "Added." },
+    ]);
+    expect(await listNotes(db, customer.userId)).toHaveLength(0);
+    expect(reply.says).toContain("I could not save that allergy");
+    expect(reply.says).not.toContain("Shall I place the order?");
+
+    const corrected = await chatWith(customer).send("I am allergic to mango", [
+      noted,
+      { call: allergy("mango") },
+      { say: "Noted." },
+    ]);
+    expect(corrected.says).not.toContain("could not save");
+    expect((await findProfile(db, customer.userId))?.unverifiableAllergens).toEqual(["mango"]);
+  });
+
+  it("is not forgotten as a note when another allergy is saved", async () => {
+    const customer = await newCustomer(db);
+    const noted: Call = ["remember", { note: "allergic to peanuts" }];
+    const reply = await chatWith(customer).send("I cannot have peanuts or dairy", [
+      { call: noted },
+      { call: allergy("dairy") },
+      { say: "Noted." },
+    ]);
+    expect(reply.says).toContain("I could not save that allergy");
+
+    const again = await chatWith(customer).send("peanuts, I said", [
+      { call: allergy("peanuts") },
+      { call: noted },
+      { say: "Noted." },
+    ]);
+    expect(again.says).not.toContain("could not save");
+  });
+
+  it("is not suspected when a note says there is none", async () => {
+    const customer = await newCustomer(db);
+    const reply = await chatWith(customer).send("no allergies, I love spice", [
+      { call: ["remember", { note: "no allergies, loves spice" }] },
+      { say: "Noted." },
+    ]);
+    expect(reply.says).not.toContain("could not save");
+    expect(await listNotes(db, customer.userId)).toHaveLength(1);
   });
 
   it("drops the warning when the second try uses another word for it", async () => {

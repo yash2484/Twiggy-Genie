@@ -11,6 +11,10 @@ export type Placement =
 
 type PlaceApi = Pick<typeof api, "place" | "order">;
 
+/** The server's own words are for an assistant that holds the second id. This person never saw it. */
+const FIRST_YES_LOST =
+  "The answer to your first yes got lost. Nothing was ordered. Please review the order again.";
+
 /**
  * A confirmation id works once, so asking again with the same id is always safe: it either places
  * the order the first call never reached, or reports the one it already made.
@@ -29,7 +33,10 @@ export async function placeOrder(
       if (!(error instanceof ApiError)) throw error;
       if (error.outcomeUnknown) continue;
       const orderId = error.details.order_id;
-      if (error.code === "CONFIRMATION_USED" && typeof orderId === "string") {
+      if (error.code === "CONFIRMATION_USED") {
+        if (typeof orderId !== "string") {
+          return { kind: "refused", message: FIRST_YES_LOST, code: error.code };
+        }
         const order = await client.order(orderId).catch(() => null);
         return order ? { kind: "placed", order } : { kind: "unknown" };
       }

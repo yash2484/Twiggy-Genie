@@ -67,7 +67,7 @@ function Conversation({
   onNew,
 }: GenieProps & { onNew: () => void }) {
   const router = useRouter();
-  const { applyCart, applyQuote, applyOrder } = useTicket();
+  const { applyCart, applyQuote, applyOrder, doubtQuote } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
   const answerAloud = useRef(false);
@@ -94,7 +94,8 @@ function Conversation({
   function applyUpdate(update: TicketUpdate) {
     if (update.kind === "cart") applyCart(update.cart);
     else if (update.kind === "quote") applyQuote(update.quote);
-    else applyOrder(update.order);
+    else if (update.kind === "order") applyOrder(update.order);
+    else doubtQuote();
   }
 
   function send(text: string, spoken = false) {
