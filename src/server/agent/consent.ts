@@ -197,6 +197,8 @@ function madeOf(tokens: string[], phrases: string[][]): boolean {
 }
 
 const isPlain = (text: string) => !UNFINISHED.test(text) && text.replace(HARMLESS, "") === "";
+/** "ha" is a Hinglish yes. "ha ha" is laughter. */
+const isLaughter = (tokens: string[]) => /\bha ha\b/.test(tokens.join(" "));
 
 /**
  * What a reply to a question about the ticket agrees to (ADR 8). Placing an order never uses this.
@@ -207,17 +209,252 @@ const isPlain = (text: string) => !UNFINISHED.test(text) && text.replace(HARMLES
  */
 export type Approval = Reply | "yes_and_more" | "unclear";
 
+/**
+ * What a reply to a ticket question may be made of. A reply holding any other word is not agreement,
+ * unless that word names a dish being asked for.
+ */
+type Part =
+  | "soft"
+  | "hedge"
+  | "agree"
+  | "more"
+  | "add"
+  | "ask"
+  | "it"
+  | "both"
+  | "all"
+  | "each"
+  | "joiner"
+  | "also"
+  | "too"
+  | "filler";
+
+/** Verbs that follow a dish: "ek coke bhi daal do". There they ask for it and agree to nothing. */
+const VERBS_AFTER_A_DISH = [
+  "add kar do",
+  "add kardo",
+  "add karo",
+  "add kar de",
+  "add kar dena",
+  "add kar dijiye",
+  "add कर दो",
+  "daal do",
+  "daal do na",
+  "daal de",
+  "daal dena",
+  "daal dijiye",
+  "daaldo",
+  "dal do",
+  "डाल दो",
+  "ऐड कर दो",
+  "जोड़ दो",
+];
+
+const APPROVAL: Record<Part, string[]> = {
+  // Agreeable, but could be "no, that is fine".
+  soft: [
+    "alright",
+    "all right",
+    "its alright",
+    "its all right",
+    "thats alright",
+    "thats all right",
+    "that is alright",
+    "its fine",
+    "it is fine",
+    "its ok",
+    "its okay",
+    "it is ok",
+    "it is okay",
+    "fine",
+    "thats fine",
+    "that is fine",
+    "thats ok",
+    "thats okay",
+    "that is ok",
+    "that is okay",
+    "cool",
+    "great",
+    "chalo",
+    "koi baat nahi",
+    "कोई बात नहीं",
+    "चलो",
+  ],
+  // Doubt, which only a plain instruction outweighs.
+  hedge: ["hmm", "hm", "hmmm", "whatever"],
+  agree: [...YES, "go over", "go over the limit", "go over budget", "over is fine"],
+  more: [
+    ...["two", "three", "four", "2", "3", "4"].flatMap((n) => [`make it ${n}`, `make that ${n}`]),
+    "do kar do",
+    "do kardo",
+    "2 kar do",
+    "दो कर दो",
+    "ek aur",
+  ],
+  add: [...VERBS_AFTER_A_DISH, "add"],
+  // These need something after them.
+  ask: ["order", "send", "give me", "get me", "i want", "ill have"],
+  it: ["it", "that", "this", "isko", "ise", "ye", "yeh", "wo", "woh", "इसे", "ये"],
+  both: ["both", "them both", "both of them", "both of these", "both of those", "dono", "दोनों"],
+  all: ["them", "them all", "all", "all of them", "these", "those", "sab", "saare", "सब", "सारे"],
+  each: ["one of each", "one each", "1 of each", "ek ek", "एक एक"],
+  joiner: ["and", "and also", "plus", "aur", "aur bhi", "और"],
+  also: ["also"],
+  too: ["too", "as well", "bhi", "भी"],
+  filler: [
+    ...POLITE,
+    "anyway",
+    "any way",
+    "still",
+    "then",
+    "phir bhi",
+    "fir bhi",
+    "for me",
+    "to the cart",
+    "to my cart",
+    "to the ticket",
+    "to my ticket",
+    "to the order",
+    "to my order",
+    "chahiye",
+  ],
+};
+
+/** Longest first, and among equals the earlier part wins, so "thats fine" is soft and not filler. */
+const APPROVAL_PHRASES = Object.entries(APPROVAL)
+  .flatMap(([part, phrases]) =>
+    phrases.map((phrase) => ({ part: part as Part, words: phrase.split(" ") })),
+  )
+  .sort((a, b) => b.words.length - a.words.length);
+const AFTER_DISH_PHRASES = byLength([
+  ...VERBS_AFTER_A_DISH,
+  "kar do",
+  "kar do na",
+  "kardo",
+  "kar de",
+  "manga do",
+  "mangwa do",
+  "bhej do",
+  "chahiye",
+  "कर दो",
+]);
+
+/** What may stand before the name of a dish. */
+const DETERMINERS = new Set(
+  "a an one some another the ek two three four 2 3 4 do teen एक दो तीन".split(" "),
+);
+
+/** Words that are never part of a dish asked for: they refuse, hedge, replace, ask or stall. */
+const NOT_A_DISH = new Set(
+  [
+    "no not dont nope nah never nothing none nahi nahin nai na mat but instead only just without",
+    "except remove cheaper less smaller something anything kuch else other different rather wait",
+    "hold stop cancel leave skip drop delete replace swap change switch later maybe if or unless",
+    "lekin magar par agar sirf sasta kam kum hata hatao badal badlo chhodo chodo rehne rahne ruko",
+    "नहीं नही ना मत लेकिन मगर पर सिर्फ सस्ता कम कुछ हटा हटाओ बदल रुको",
+    "cancelled canceled band bandh rok roko nikal nikaal nikalo बंद रोक निकाल",
+    "option options choice choices menu list idea ideas suggestion suggestions alternative alternatives",
+    "what which how why when where is are was were am be will would can could should shall does",
+    "did tell show see check i me my you your we us he she they its kya kyun kaise kab kitna",
+    "kahan batao dikhao क्या",
+    "minute min second sec moment time thing question baat bit today tomorrow tonight kal baad",
+    "total bill price cost rate discount money budget limit over high expensive costly pricey",
+    "mehnga mehenga zyada jyada much many so to for from with in on at",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+const startsAt = (tokens: string[], i: number) => (words: string[]) =>
+  words.every((word, k) => tokens[i + k] === word);
+
+const phraseAt = (tokens: string[], i: number) =>
+  APPROVAL_PHRASES.find(({ words }) => startsAt(tokens, i)(words));
+
+/**
+ * Reads a request for a dish the question did not name, such as "a coke too" or "ek lassi daal do".
+ * Returns where it ends, or null if these words are not clearly one.
+ */
+function dishRequestEnd(tokens: string[], start: number, previous?: Part): number | null {
+  const counted = DETERMINERS.has(tokens[start] ?? "");
+  const first = counted ? start + 1 : start;
+  const isDishWord = (i: number) => {
+    const token = tokens[i] ?? "";
+    return /\p{L}/u.test(token) && !NOT_A_DISH.has(token) && !phraseAt(tokens, i);
+  };
+  let end = first;
+  while (end - first < 4 && isDishWord(end)) end++;
+  if (end === first) return null;
+
+  const trail = phraseAt(tokens, end);
+  const trailing = trail?.part === "too" || trail?.part === "also";
+  if (trailing) end += trail.words.length;
+  const verb = AFTER_DISH_PHRASES.find(startsAt(tokens, end));
+  end += verb?.length ?? 0;
+
+  const verbBefore = previous === "add" || previous === "ask";
+  const joined = previous === "joiner" || previous === "also";
+  return verbBefore || verb || trailing || (joined && counted) ? end : null;
+}
+
+/** The parts of a reply, or null if some of it is not understood or it breaks off. */
+function partsOf(tokens: string[]): Set<Part> | null {
+  const parts = new Set<Part>();
+  let previous: Part | undefined;
+  for (let i = 0; i < tokens.length; ) {
+    const known = phraseAt(tokens, i);
+    if (known) {
+      i += known.words.length;
+      if (known.part === "filler" || known.part === "too") continue;
+      previous = known.part;
+      parts.add(previous);
+      continue;
+    }
+    const end = dishRequestEnd(tokens, i, previous);
+    if (end === null) return null;
+    previous = "more";
+    parts.add(previous);
+    i = end;
+  }
+  return previous === "joiner" || previous === "ask" ? null : parts;
+}
+
+/** Whether "both" or "one of each" means exactly the dishes in the question. */
+const MEANS_THEM_ALL: [Part, (quantities: number[]) => boolean][] = [
+  ["both", (quantities) => quantities.length === 2],
+  ["all", (quantities) => quantities.length >= 2],
+  ["each", (quantities) => quantities.length >= 2 && quantities.every((n) => n === 1)],
+];
+
+function approvalOf(parts: Set<Part>, quantities: number[]): Approval {
+  const verb = parts.has("add") || parts.has("ask");
+  const refersBack = (["it", "both", "all", "each"] as const).some((part) => parts.has(part));
+  // "add it" agrees to what was asked. "add a coke" does not.
+  const agreed = parts.has("agree") || (verb && refersBack);
+  if (parts.has("more")) return agreed ? "yes_and_more" : "other";
+
+  const exact = MEANS_THEM_ALL.every(([part, fits]) => !parts.has(part) || fits(quantities));
+  if (!exact) return verb || parts.has("agree") ? "yes_and_more" : "other";
+  if (verb || (parts.has("agree") && !parts.has("hedge"))) return "yes";
+  return parts.has("soft") || parts.has("hedge") ? "unclear" : "other";
+}
+
 /** `quantities` are those of the dishes in the question, so "add both" can be held against them. */
-export function readApproval(text: string, _quantities: number[]): Approval {
-  return readReply(text);
+export function readApproval(text: string, quantities: number[]): Approval {
+  const reply = readReply(text);
+  if (reply !== "other") return reply;
+  const tokens = tokenize(text);
+  // A question, a trailing "…" or a 👎 is not agreement, whatever words come with it.
+  if (!isPlain(text) || isLaughter(tokens)) return "other";
+  const parts = partsOf(tokens);
+  return parts ? approvalOf(parts, quantities) : "other";
 }
 
 export function readReply(text: string): Reply {
   const tokens = tokenize(text);
   // A question is never consent: "ok?" asks for something, it does not agree to it.
   if (tokens.some((token) => token.includes("?"))) return "other";
-  // "ha" is a Hinglish yes. "ha ha" is laughter.
-  if (/\bha ha\b/.test(tokens.join(" "))) return "other";
+  if (isLaughter(tokens)) return "other";
   if (madeOf(tokens, YES_PHRASES)) return isPlain(text) ? "yes" : "other";
   if (madeOf(tokens, NO_PHRASES)) return "no";
   return "other";
