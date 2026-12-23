@@ -47,6 +47,17 @@ For a production build, run `npm run build` and then `npm start`. To use another
 
 `npm run db:down` stops the database and keeps the data. The separate test database is made when the Docker volume is first created. If you had the volume before that, create it once: `docker compose exec postgres createdb -U twiggy twiggy_test`.
 
+### Put it online
+
+The app runs on Vercel with a Neon Postgres database. `vercel.json` puts the functions in Singapore, so create the database there too.
+
+1. Import the repository in Vercel, and add Neon from the Storage tab. That sets `DATABASE_URL`.
+2. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production, then deploy.
+3. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`.
+4. In the project's Firewall, limit `/api/eval/token` and `/api/auth/sign-in/anonymous` per IP address. Each new user gets a share of Genie's daily messages.
+
+`/api/health` answers 200 once the catalogue is loaded.
+
 ## Connect your own assistant
 
 Get a token from the Connect page, or from the endpoint made for tests:
