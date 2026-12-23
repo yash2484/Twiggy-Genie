@@ -15,7 +15,7 @@ describe("statedLimit", () => {
     ["200 rupaye tak kuch meetha", 200],
     ["₹250 se kam mein", 250],
     ["३०० के अंदर", 300],
-  ])("reads %j as %i", (text, limit) => expect(statedLimit(text)).toBe(limit));
+  ])("reads %j as %i", (text, limit) => expect(statedLimit(text)?.rupees).toBe(limit));
 
   it.each([
     "something in under 30 minutes",

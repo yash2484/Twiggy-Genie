@@ -341,7 +341,7 @@ class Turn {
    */
   /** Holds an edit to the limit in the user's own words, which the model may have left out. */
   #withinStatedLimit(edit: z.output<typeof modelCartEdit>): z.output<typeof modelCartEdit> {
-    const now = statedLimit(this.turn.text);
+    const now = statedLimit(this.turn.text)?.rupees ?? null;
     // Once they agreed to go over, only a limit they state afresh counts.
     const limit =
       now ?? (this.#cart?.budget.over_budget_accepted ? null : this.#limitForThisMeal());
@@ -359,7 +359,7 @@ class Turn {
           part.data.status === "done",
       );
       if (ordered) return null;
-      const limit = role === "user" ? statedLimit(text) : null;
+      const limit = role === "user" ? (statedLimit(text)?.rupees ?? null) : null;
       if (limit !== null) return limit;
     }
     return null;

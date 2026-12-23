@@ -1,5 +1,11 @@
+export interface StatedLimit {
+  rupees: number;
+  /** "A dessert under 150" is about a dish. "Dinner under 350" is about the meal (ADR 8). */
+  per: "dish" | "meal";
+}
+
 /**
- * The most the user said this meal may cost, in rupees.
+ * The most the user said a dish or this meal may cost.
  *
  * The model is told to pass a limit on, but it can forget, so the app reads the user's words too.
  * When the words could mean something else, such as a price for each dish, this says nothing and
@@ -25,7 +31,7 @@ const NOT_THE_MEAL =
 /** A smaller number is a count or a rating. No dish costs this little. */
 const SMALLEST = 20;
 
-export function statedLimit(text: string): number | null {
+export function statedLimit(text: string): StatedLimit | null {
   const plain = text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
   const found = LIMITS.flatMap((pattern) => [...plain.matchAll(pattern)]);
   if (found.some((match) => NOT_THE_MEAL.test(match.groups?.rest ?? ""))) return null;
@@ -33,5 +39,6 @@ export function statedLimit(text: string): number | null {
     found.map(([, digits = "", k]) => Number(digits.replaceAll(",", "")) * (k ? 1000 : 1)),
   );
   const [amount] = amounts;
-  return amounts.size === 1 && amount !== undefined && amount >= SMALLEST ? amount : null;
+  if (amounts.size !== 1 || amount === undefined || amount < SMALLEST) return null;
+  return { rupees: amount, per: "meal" };
 }

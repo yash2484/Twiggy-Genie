@@ -198,6 +198,20 @@ function madeOf(tokens: string[], phrases: string[][]): boolean {
 
 const isPlain = (text: string) => !UNFINISHED.test(text) && text.replace(HARMLESS, "") === "";
 
+/**
+ * What a reply to a question about the ticket agrees to (ADR 8). Placing an order never uses this.
+ *
+ * - "yes": exactly what was asked about.
+ * - "yes_and_more": going past the limit, together with a wider or different request.
+ * - "unclear": it sounds agreeable, but could as well be "no, that is fine".
+ */
+export type Approval = Reply | "yes_and_more" | "unclear";
+
+/** `quantities` are those of the dishes in the question, so "add both" can be held against them. */
+export function readApproval(text: string, _quantities: number[]): Approval {
+  return readReply(text);
+}
+
 export function readReply(text: string): Reply {
   const tokens = tokenize(text);
   // A question is never consent: "ok?" asks for something, it does not agree to it.
