@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readReply } from "./consent";
+import { type Approval, readApproval, readReply } from "./consent";
 
 describe("readReply", () => {
   it.each([
@@ -102,5 +102,193 @@ describe("readReply", () => {
   it("treats a no with a new request as a change", () => {
     expect(readReply("no, make it less spicy")).toBe("other");
     expect(readReply("cancel the dosa")).toBe("other");
+  });
+});
+
+describe("readApproval", () => {
+  /** One dish, two of one each, one of one and two of another, three of one each. */
+  const SHAPES = [[1], [1, 1], [1, 2], [1, 1, 1]];
+  const read = (text: string) => SHAPES.map((quantities) => readApproval(text, quantities));
+  const always = (approval: Approval) => SHAPES.map(() => approval);
+
+  it.each([
+    "yes",
+    "Yes, go ahead",
+    "haan ji 🙏",
+    "yes that's fine",
+    "ok fine",
+    "kar do",
+    "हाँ, ऑर्डर कर दो",
+  ])("keeps %j a yes", (text) => expect(read(text)).toEqual(always("yes")));
+
+  it.each(["no", "No thanks", "nahi bhai", "no that's fine", "रहने दो"])("keeps %j a no", (text) =>
+    expect(read(text)).toEqual(always("no")),
+  );
+
+  it.each([
+    "add it",
+    "add it anyway",
+    "add anyway",
+    "yes add it",
+    "Yes, add it anyway.",
+    "go over",
+    "yes go over the limit",
+    "its alright, add it",
+    "It's all right, add it",
+    "thats fine go ahead and add it",
+    "ok add it 👍",
+    "yes please add it to the cart",
+    "sure, add that",
+    "haan add kar do",
+    "daal do",
+    "phir bhi daal do",
+    "haan daal do na",
+    "theek hai add kardo",
+    "koi baat nahi, daal do",
+    "isko add kar do",
+    "sure, i want it",
+    "its alright go ahead",
+    "हाँ डाल दो",
+  ])("takes %j as a yes to what was asked", (text) => expect(read(text)).toEqual(always("yes")));
+
+  const Y = "yes";
+  const M = "yes_and_more";
+  it.each<[string, Approval[]]>([
+    ["add both", [M, Y, Y, M]],
+    ["yes, add both anyway", [M, Y, Y, M]],
+    ["its alright, add both", [M, Y, Y, M]],
+    ["add them both", [M, Y, Y, M]],
+    ["haan dono", [M, Y, Y, M]],
+    ["dono daal do", [M, Y, Y, M]],
+    ["दोनों डाल दो", [M, Y, Y, M]],
+    ["add them", [M, Y, Y, Y]],
+    ["add them all", [M, Y, Y, Y]],
+    ["yes add all of them", [M, Y, Y, Y]],
+    ["sab daal do", [M, Y, Y, Y]],
+    ["sab kar do", [M, Y, Y, Y]],
+    ["add one of each", [M, Y, M, Y]],
+    ["its alright, add one of each", [M, Y, M, Y]],
+    ["ek ek daal do", [M, Y, M, Y]],
+    ["एक एक डाल दो", [M, Y, M, Y]],
+  ])("holds %j against the dishes in the question", (text, expected) =>
+    expect(read(text)).toEqual(expected),
+  );
+
+  it.each([
+    "yes, and a coke too",
+    "yes add it and also get me a raita",
+    "haan aur ek coke bhi",
+    "haan coke bhi daal do",
+    "haan daal do aur ek lassi bhi",
+    "yes, make it two",
+    "haan do kar do",
+    "sure, and add a lassi",
+    "yes add a coke",
+    "yes add butter naan",
+    "ok i want a lassi too",
+    "ok add it and a gulab jamun too",
+    "its alright add it and a raita as well",
+    "add it and one more coke",
+    "yes and 2 cokes",
+    "yes and order a masala chaas",
+    "yes and a plate of momos",
+    "हाँ और एक कोक भी",
+  ])("takes %j as a yes and more", (text) => expect(read(text)).toEqual(always("yes_and_more")));
+
+  it.each([
+    "its alright",
+    "it's fine",
+    "thats ok",
+    "That is okay.",
+    "alright",
+    "fine",
+    "hmm",
+    "hmm ok",
+    "ok whatever",
+    "whatever",
+    "koi baat nahi",
+    "कोई बात नहीं",
+  ])("cannot tell from %j", (text) => expect(read(text)).toEqual(always("unclear")));
+
+  it.each([
+    // Questions.
+    "add it?",
+    "is it spicy?",
+    "ok, how much is it",
+    "yes and what is the total",
+    "haan kitna hua",
+    // Refusals, hedges and replacements.
+    "add a cheaper one",
+    "ok show me something else",
+    "yes but not the salad",
+    "no add the other one",
+    "no, add it",
+    "its alright, leave it",
+    "dont add it",
+    "add only one",
+    "just add it",
+    "add it without the raita",
+    "add it except the salad",
+    "yes add it instead of the salad",
+    "yes add it and remove the coke",
+    "yes and a smaller one",
+    "ok add something less spicy",
+    "rather not",
+    "wait, add it",
+    "add it later",
+    "ok but add it tomorrow",
+    "yes if it is under 500",
+    "maybe add it",
+    "too expensive",
+    "haan mehnga bhi hai",
+    "haan lekin sasta wala",
+    "nahi add mat karo",
+    "sirf salad daal do",
+    "kam wala daal do",
+    "salad hata do",
+    "haan isko badal do",
+    "haan aur kuch dikhao",
+    "मत डालो",
+    "हाँ लेकिन सलाद हटा दो",
+    "कुछ सस्ता",
+    // A new dish, with no yes to the ones asked about.
+    "add a coke",
+    "and a coke too",
+    "get me a raita",
+    "coke bhi daal do",
+    "ek coke mangwa do",
+    "its alright, add a coke",
+    "make it two",
+    "add one more",
+    // Stopping, or asking to be shown something.
+    "haan band kar do",
+    "yes, order cancelled",
+    "ok give me options",
+    "ok i want the menu",
+    "ok give me",
+    "ok give me a minute",
+    // Not finished, not a yes, or not understood.
+    "yes…",
+    "add it...",
+    "yes and",
+    "yes and then",
+    "yes and also",
+    "ok so",
+    "haan ek minute",
+    "yes one sec",
+    "add it 👎",
+    "add it :(",
+    "ha ha",
+    "ha ha add it",
+    "both",
+    "it",
+    "thank you",
+    "",
+    "👍",
+  ])("leaves %j to the model", (text) => expect(read(text)).toEqual(always("other")));
+
+  it("does not widen what places an order", () => {
+    expect(readReply("yes add it")).toBe("other");
+    expect(readReply("its alright")).toBe("other");
   });
 });
