@@ -3,14 +3,24 @@
 import type { Dish } from "@/contract/tools";
 import type { Allergen } from "@/domain/allergens";
 import { cn } from "../ui/cn";
-import { AddControl, RefusalNote, useAddDish } from "./add-control";
+import { AddControl, type AddDish, RefusalNote, useAddDish } from "./add-control";
 import { DishPhoto } from "./dish-photo";
 import { price } from "./format";
 import { VegMark } from "./veg-mark";
 import { allergenEvidence, spiceWord } from "./words";
 
-export function DishRow({ dish, avoid }: { dish: Dish; avoid: readonly Allergen[] }) {
-  const add = useAddDish(dish);
+interface DishProps {
+  dish: Dish;
+  /** The reader's own allergies, to say what the labels do and do not list. */
+  avoid: readonly Allergen[];
+}
+
+/** A dish that goes on the user's own ticket. */
+export function TicketDish(props: DishProps) {
+  return <DishRow {...props} add={useAddDish(props.dish)} />;
+}
+
+export function DishRow({ dish, avoid, add }: DishProps & { add: AddDish }) {
   const blocked = !dish.orderable;
   return (
     <li className="py-5">

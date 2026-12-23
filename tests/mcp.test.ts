@@ -12,8 +12,9 @@ import {
 import { commerce } from "@/server/commerce";
 import { accessTokens } from "@/server/db/schema";
 import { issueToken } from "@/server/identity/tokens";
-import { newRestaurant, seedCatalogue } from "./support/commerce";
+import { customer, newRestaurant, seedCatalogue } from "./support/commerce";
 import { createTestDb } from "./support/db";
+import { hosting, newFriend } from "./support/group";
 import { bearer, ORIGIN, setTestEnvironment } from "./support/http";
 import { newUser } from "./support/users";
 
@@ -276,5 +277,31 @@ describe("HTTP layer", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(response.headers.get("access-control-allow-credentials")).toBeNull();
     expect(response.headers.get("access-control-expose-headers")).toMatch(/www-authenticate/i);
+  });
+});
+
+describe("a group order over MCP", () => {
+  it("shows the host their friends' dishes in the cart, the quote and the order", async () => {
+    const { userId, token } = await newUser(db);
+    const { call, tools } = await connect(token);
+    await call("add_to_cart", { dish_id: "D0001" });
+    const code = await hosting(customer(db, userId)).open();
+    await (await newFriend(db, code, 'Asha "K"')).pick("D0002", 2);
+
+    const cart = await call("view_cart", {});
+    expect(cart.data.items).toMatchObject([
+      { dish_id: "D0001", quantity: 1 },
+      { dish_id: "D0002", quantity: 2, for: 'Asha "K"' },
+    ]);
+    // Quoted and escaped, so a name cannot pass for a sentence of ours.
+    expect(cart.text).toMatch(/2 x D0002 .*\(for "Asha \\"K\\""\)/);
+
+    const quote = await call("preview_order", {});
+    expect(quote.data.items).toEqual(cart.data.items);
+    const { confirmation_id } = quote.data;
+    const { order } = (await call("place_order", { confirmation_id })).data;
+    expect(order?.items[1]).toMatchObject({ dish_id: "D0002", for: 'Asha "K"' });
+    expect(order?.total).toBe(cart.data.total);
+    expect(tools).toHaveLength(8);
   });
 });

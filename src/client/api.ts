@@ -1,4 +1,5 @@
 import type { ErrorDetails } from "@/contract/errors";
+import type { GroupCode, HostGroup, JoinedGroup, JoinInput, PickInput } from "@/contract/group";
 import type { Cart, Order, Quote, ToolInput, ToolOutput } from "@/contract/tools";
 
 export class ApiError extends Error {
@@ -73,6 +74,14 @@ export const api = {
   orders: () => request<{ orders: Order[] }>("/api/orders"),
   order: (orderId: string) => request<Order>(`/api/orders/${orderId}`),
   cancelOrder: (orderId: string) => request<Order>(`/api/orders/${orderId}/cancel`, {}),
+  group: () => request<HostGroup>("/api/group"),
+  openGroup: () => request<GroupCode>("/api/group", {}),
+  closeGroup: () => request<null>("/api/group", undefined, "DELETE"),
+  removeFriend: (id: string) => request<null>(`/api/group/members/${id}`, undefined, "DELETE"),
+  joinedGroup: (code: string) => request<JoinedGroup>(`/api/join/${code}`),
+  join: (code: string, input: JoinInput) => request<JoinedGroup>(`/api/join/${code}`, input),
+  pick: (code: string, input: PickInput) =>
+    request<JoinedGroup>(`/api/join/${code}/picks`, input, "PUT"),
   tokens: () => request<{ tokens: TokenInfo[] }>("/api/tokens"),
   createToken: (label: string) =>
     request<{ id: string; token: string; expires_at: string }>("/api/tokens", { label }),

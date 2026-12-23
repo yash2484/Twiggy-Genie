@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import { ProfileForm } from "./profile-form";
 import { TasteNotes } from "./taste-notes";
 
-export function ProfilePanel() {
+export function ProfilePanel({ returnTo }: { returnTo: string }) {
   const router = useRouter();
   const profile = useProfile();
 
@@ -25,7 +25,12 @@ export function ProfilePanel() {
         Every search and order is held to these, whichever way you order. Saving a change cancels
         any quote you have open.
       </p>
-      <ProfileForm key={profile.version} initial={profile} submitLabel="Save changes" />
+      <ProfileForm
+        key={profile.version}
+        initial={profile}
+        submitLabel="Save changes"
+        returnTo={returnTo}
+      />
       <TasteNotes />
       <div className="mt-12 max-w-xl border-line border-t pt-6">
         <Button variant="secondary" onClick={signOut}>

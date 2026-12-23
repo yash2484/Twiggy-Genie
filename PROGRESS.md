@@ -14,6 +14,34 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
+## 23 Dec 2026: independent checks of group orders
+
+Two Opus 5.6 reviewers, neither of them the author. The first checked all of `5fad134`, the second only what changed up to `25b5115`. Money, consent, food rules, privacy, links and all suites passed. Both said **not ready** because of the same rule: after a lost answer, the ticket must never deny an order that may exist.
+
+| Found                                                                                                            | Severity | Now                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| A newer reading of the cart dropped the warning, and the ticket said "Nothing on it yet" about an existing order | High     | Fixed in `25b5115`, but only for that case                                                     |
+| A failed edit or a failed review replaced the warning, with the same result                                      | High     | The doubt has a state of its own. Only the order, a refusal of that yes or a new quote ends it |
+| An edit made offline stamped the quote as void although it had become an order                                   | Medium   | A quote in doubt is never called void, and the same yes is sent again to find the order        |
+| The phone strip said "not ordered yet" while nobody could tell                                                   | Medium   | It asks "Did your order go through?"                                                           |
+| Names can be guessed inside a group                                                                              | Low      | **Accepted**                                                                                   |
+| "Why didn't you cancel it" does not offer the cancel tool, and "can't have enough paneer" is refused as a note   | Low      | **Accepted.** Both err on the safe side                                                        |
+| "Allergic to peanuts and mango" as a taste note gives no warning about mango once peanuts are saved              | Low      | **Accepted.** The model has to pick the wrong tool first                                       |
+
+The first fix treated the reported case. The cause was that the doubt was stored as the text of the last message, so any other message erased it. `src/client/ticket-memory.ts` now holds what the ticket remembers, and its test runs every pair of events that must not settle a lost answer.
+
+**Checked by the author at `a0f5ac3`:** 614 of 614 tests, 328 of 328 conformance checks against the production build, lint, types and build. Ten browser cases, among them the reported steps on a phone: each one ends with the right order, and never with two.
+
+## 22 Dec 2026: group orders
+
+Branch `t3/group-orders-backend`, on top of PR 1. Not pushed. Decisions are in [ADR 7](docs/adr/0007-group-orders.md).
+
+**Built:** a link the host shares from the ticket, a page where friends pick under their own food rules, one quote and one order for everyone, and each person's own view of the delivery.
+
+**Checked by the author:** 515 of 515 tests, 328 of 328 conformance checks against the production build, lint, types and build. In a browser: a guest host with a guest friend, and a host on a phone with a friend who signed up from the link. A quote is voided when a friend changes dishes, removed friends and dead links are told so, and nothing scrolls sideways at 320 px.
+
+**Not checked:** a full group, the page after a cancelled or delivered order, and Genie with a real model while a group is open. **Gate: INCONCLUSIVE** until someone who did not write it has checked it.
+
 ## 23 Dec 2026: seventh independent check, of `d6a9c4a`
 
 A new Opus 5.6. Verdict: **ready to merge**, with nothing that blocks. It ran 104 allergy conversations, 18 faults while storing a reply, 90 sentences about cancelling and 1,525 allergy phrases, removed 15 tables one at a time, and ran every suite. Two of its rules still broke when two things failed at once. Those and the other small findings are fixed on `fix/seventh-check`, so PR 1 stays at the revision that was checked.

@@ -7,6 +7,7 @@ import { authClient } from "@/client/auth-client";
 import { MAX_NAME_LENGTH } from "@/contract/text";
 import { Button } from "../ui/button";
 import { Field } from "../ui/field";
+import { withReturn } from "./return-path";
 
 const COPY = {
   "sign-up": {
@@ -25,7 +26,7 @@ const COPY = {
   },
 } as const;
 
-export function AccountForm({ mode }: { mode: keyof typeof COPY }) {
+export function AccountForm({ mode, returnTo }: { mode: keyof typeof COPY; returnTo: string }) {
   const router = useRouter();
   const copy = COPY[mode];
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function AccountForm({ mode }: { mode: keyof typeof COPY }) {
       return setError(result.error.message ?? "That did not work. Try again.");
     }
     // A new account has no food rules yet, and the app sends it to set them.
-    router.push("/");
+    router.push(returnTo);
     router.refresh();
   }
 
@@ -78,7 +79,7 @@ export function AccountForm({ mode }: { mode: keyof typeof COPY }) {
       <p className="text-ink-soft">
         {copy.swap}{" "}
         <Link
-          href={copy.swapHref}
+          href={withReturn(copy.swapHref, returnTo)}
           className="font-semibold text-leaf-800 underline underline-offset-4"
         >
           {copy.swapLink}

@@ -243,6 +243,8 @@ export interface QuotedLine {
   unitPricePaise: number;
   quantity: number;
   lineTotalPaise: number;
+  /** Only on a dish a friend picked. The member id is how that friend finds it in the order. */
+  friend?: { memberId: string; name: string; spiceLevel: number };
 }
 
 /** Why a quote needs a second, separate yes. */
@@ -322,6 +324,75 @@ export const orders = pgTable(
       "orders_schedule_ordered",
       sql`${t.placedAt} <= ${t.acceptedAt} and ${t.acceptedAt} <= ${t.preparingAt} and ${t.preparingAt} <= ${t.outForDeliveryAt} and ${t.outForDeliveryAt} <= ${t.deliveredAt}`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Group orders (ADR 7)
+// ---------------------------------------------------------------------------
+
+/**
+ * A cart shared by link. It is open until `closed_at` or `expires_at`, whichever comes first.
+ * Placing the order closes it and sets `order_id`.
+ */
+export const groups = pgTable(
+  "groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The secret in the link. Whoever has it can see the restaurant and join. */
+    code: text("code").notNull().unique(),
+    hostId: text("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderId: text("order_id").references(() => orders.id),
+    closedAt: instant("closed_at"),
+    expiresAt: instant("expires_at").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("groups_one_open_per_host").on(t.hostId).where(sql`${t.closedAt} is null`),
+    check("groups_ordered_is_closed", sql`${t.orderId} is null or ${t.closedAt} is not null`),
+  ],
+);
+
+export const groupMembers = pgTable(
+  "group_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Typed by the friend. Shown to the host, so it must never be used as an instruction. */
+    displayName: text("display_name").notNull(),
+    joinedAt: instant("joined_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("group_members_group_user_unique").on(t.groupId, t.userId),
+    uniqueIndex("group_members_group_name_unique").on(t.groupId, t.displayName),
+    index("group_members_user_id_idx").on(t.userId),
+    check("group_members_name_length", sql`char_length(${t.displayName}) between 1 and 30`),
+  ],
+);
+
+/** What friends want from the host's restaurant. Kept out of `cart_items`, which is the host's. */
+export const groupPicks = pgTable(
+  "group_picks",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => groupMembers.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: instant("added_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.dishId] }),
+    check("group_picks_quantity_range", sql`${t.quantity} between 1 and 50`),
   ],
 );
 
