@@ -6,17 +6,27 @@ import type { SuggestedDish } from "@/contract/chat";
 import { AddControl, RefusalNote, useAddDish } from "../food/add-control";
 import { DishPhoto } from "../food/dish-photo";
 import { price } from "../food/format";
+import { PhotoNote } from "../food/photo-note";
 import { VegMark } from "../food/veg-mark";
 import { allergenEvidence, spiceWord } from "../food/words";
 
 /** Dishes Genie mentioned. The facts come from the tool result, not from what Genie wrote. */
-export function Suggestions({ dishes }: { dishes: SuggestedDish[] }) {
+export function Suggestions({
+  dishes,
+  photoNote,
+}: {
+  dishes: SuggestedDish[];
+  photoNote: boolean;
+}) {
   return (
-    <ul className="divide-y divide-line border-line border-y">
-      {dishes.map((dish) => (
-        <Suggestion key={dish.dish_id} dish={dish} />
-      ))}
-    </ul>
+    <div>
+      <ul className="divide-y divide-line border-line border-y">
+        {dishes.map((dish) => (
+          <Suggestion key={dish.dish_id} dish={dish} />
+        ))}
+      </ul>
+      {photoNote && <PhotoNote className="mt-2.5" />}
+    </div>
   );
 }
 

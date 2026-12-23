@@ -9,6 +9,8 @@ import { baseDishName } from "./words";
 
 const FILES: Record<string, { file: string }> = photos;
 
+export const hasPhoto = (name: string) => baseDishName(name) in FILES;
+
 /** Decorative: the dish name is always next to it, and it shows the kind of dish, not this kitchen's. */
 export function DishPhoto({
   name,
