@@ -314,6 +314,30 @@ describe("readApproval", () => {
     if (text !== "yes") expect(readApproval(text, [1], "over_budget")).toBe("other");
   });
 
+  it.each([
+    "yes, and add something sweet too",
+    "yes and something to drink",
+    "ok add something spicy as well",
+    "haan aur kuch meetha bhi",
+    "haan, aur kuch thanda bhi daal do",
+    "हाँ और कुछ मीठा भी",
+  ])("takes %j as a yes, and a wish with no name", (text) =>
+    expect(read(text)).toEqual(always("yes_and_more")),
+  );
+
+  it.each([
+    "yes and something else",
+    "yes and something cheaper",
+    "yes and something less spicy",
+    "yes, something sweet",
+    "add something sweet",
+    "something sweet instead",
+    "haan aur kuch nahi",
+    "haan kuch aur",
+    "ok something else",
+    "yes but something sweet",
+  ])("does not take %j as a yes", (text) => expect(read(text)).toEqual(always("other")));
+
   it.each(["dont empty it", "empty it?", "no, dont start again", "start again but keep the dosa"])(
     "does not start again on %j",
     (text) => expect(["no", "other"]).toContain(readApproval(text, [1], "replace_cart")),

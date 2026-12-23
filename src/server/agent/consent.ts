@@ -299,6 +299,8 @@ const APPROVAL: Record<Part, string[]> = {
   ],
   more: [
     ...["two", "three", "four", "2", "3", "4"].flatMap((n) => [`make it ${n}`, `make that ${n}`]),
+    "something to drink",
+    "something to eat",
     "do kar do",
     "do kardo",
     "2 kar do",
@@ -364,17 +366,19 @@ const AFTER_DISH_PHRASES = byLength([
 
 /** What may stand before the name of a dish. */
 const DETERMINERS = new Set(
-  "a an one some another the ek two three four 2 3 4 do teen एक दो तीन".split(" "),
+  "a an one some something another the ek kuch two three four 2 3 4 do teen एक कुछ दो तीन".split(
+    " ",
+  ),
 );
 
 /** Words that are never part of a dish asked for: they refuse, hedge, replace, ask or stall. */
 const NOT_A_DISH = new Set(
   [
     "no not dont nope nah never nothing none nahi nahin nai na mat but instead only just without",
-    "except remove cheaper less smaller something anything kuch else other different rather wait",
+    "except remove cheaper less smaller anything else other different rather wait",
     "hold stop cancel leave skip drop delete replace swap change switch later maybe if or unless",
     "lekin magar par agar sirf sasta kam kum hata hatao badal badlo chhodo chodo rehne rahne ruko",
-    "नहीं नही ना मत लेकिन मगर पर सिर्फ सस्ता कम कुछ हटा हटाओ बदल रुको",
+    "नहीं नही ना मत लेकिन मगर पर सिर्फ सस्ता कम हटा हटाओ बदल रुको",
     "cancelled canceled band bandh rok roko nikal nikaal nikalo बंद रोक निकाल",
     "option options choice choices menu list idea ideas suggestion suggestions alternative alternatives",
     "what which how why when where is are was were am be will would can could should shall does",
