@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { APICallError, simulateReadableStream } from "ai";
@@ -29,6 +30,8 @@ type Step =
   | { say?: string; call?: Call; calls?: Call[] }
   /** The provider goes silent halfway through a call to this tool. */
   | { cutOff: string }
+  /** The browser leaves while the provider is still sending this. */
+  | { leaves: () => void; during: LanguageModelV4StreamPart[] }
   | "fail"
   | "turned away";
 
@@ -52,6 +55,21 @@ function scripted(steps: Step[]) {
           statusCode: 529,
           isRetryable: false,
         });
+      }
+      if ("leaves" in step) {
+        const parts = [...step.during];
+        return {
+          stream: new ReadableStream<LanguageModelV4StreamPart>({
+            async pull(controller) {
+              const part = parts.shift();
+              if (part) return controller.enqueue(part);
+              await sleep(20);
+              step.leaves();
+              // The provider has more to say, and nobody reads it.
+              return new Promise(() => {});
+            },
+          }),
+        };
       }
       const chunks: LanguageModelV4StreamPart[] = [];
       if ("cutOff" in step) {
@@ -126,6 +144,7 @@ function chatWith(customer: Customer) {
         beforeCall?: BeforeCall;
         breaks?: Breaks;
         db?: typeof db;
+        signal?: AbortSignal;
       } = {},
     ) {
       const scripts = (Array.isArray(script[0]) ? script : [script]) as Step[][];
@@ -144,6 +163,7 @@ function chatWith(customer: Customer) {
           models: models.map((model, index) => ({ id: `model-${index}`, model })),
           limits: options.limits ?? { user: 1000, total: 1_000_000 },
           now: () => new Date(),
+          signal: options.signal,
         },
         (chunk) => chunks.push(chunk),
       );
@@ -972,6 +992,226 @@ describe("an allergy the model could not save", () => {
       await allow();
       log.mockRestore();
     }
+  });
+});
+
+describe("a closed tab", () => {
+  const SLOW_MS = 40;
+  const words = (delta: string): LanguageModelV4StreamPart[] => [
+    { type: "text-start", id: "t" },
+    { type: "text-delta", id: "t", delta },
+  ];
+  const allergy: Step = { call: ["add_allergy", { allergens: ["peanuts"] }] };
+
+  function openTab() {
+    const tab = new AbortController();
+    const leave = () => tab.abort();
+    /** Leaves while this tool is at work, which then takes a moment longer. */
+    const during = (tool: ToolName): BeforeCall => {
+      return async (name) => {
+        if (name !== tool) return;
+        leave();
+        await sleep(SLOW_MS);
+      };
+    };
+    return { signal: tab.signal, leave, during };
+  }
+
+  /** Runs this before the database's nth transaction. In a turn with a model, the second saves. */
+  const beforeTransaction = (nth: number, job: () => Promise<void>): typeof db => {
+    let seen = 0;
+    return new Proxy(db, {
+      get(target, key) {
+        if (key !== "transaction") return Reflect.get(target, key);
+        return async (...args: Parameters<typeof db.transaction>) => {
+          seen += 1;
+          if (seen === nth) await job();
+          return target.transaction(...args);
+        };
+      },
+    });
+  };
+
+  /** What someone who comes back finds, as opposed to what was sent to a browser that had left. */
+  async function lastStored(customer: Customer) {
+    const reply = (await latestConversation(db, customer.userId))?.messages.at(-1);
+    const parts = reply?.parts ?? [];
+    return {
+      id: reply?.id ?? null,
+      role: reply?.role,
+      says: parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+      steps: parts.flatMap((part) => (part.type === "data-step" ? [part.data] : [])),
+      orders: parts.filter((part) => part.type === "data-order"),
+    };
+  }
+
+  /** Providers refuse a conversation with an empty message in it. */
+  async function expectToCarryOn(chat: ReturnType<typeof chatWith>) {
+    const next = await chat.send("are you there?", [{ say: "Yes, I am here." }]);
+    expect(next.says).toContain("Yes, I am here.");
+    for (const { role, content } of next.prompts[0]?.prompt ?? []) {
+      expect(content, role).not.toEqual([{ type: "text", text: "" }]);
+    }
+  }
+
+  it("stops the model, and the conversation carries on", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const { signal, leave } = openTab();
+    const reply = await chat.send(
+      "something sweet",
+      [[{ leaves: leave, during: words("Let me ") }], [{ say: "A second model." }]],
+      { signal },
+    );
+    expect(reply.prompts).toHaveLength(1);
+    expect(await lastStored(customer)).toMatchObject({ role: "assistant" });
+    await expectToCarryOn(chat);
+  });
+
+  it("says something in the stored reply when the model had not begun", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const { signal, leave } = openTab();
+    await chat.send("something sweet", [{ leaves: leave, during: [] }], { signal });
+    expect((await lastStored(customer)).says).not.toBe("");
+    await expectToCarryOn(chat);
+  });
+
+  it("does not start a model when it closed before that", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const { signal, during } = openTab();
+    const reply = await chat.send("something sweet", [{ say: "Hello." }], {
+      signal,
+      beforeCall: during("view_cart"),
+    });
+    expect(reply.prompts).toHaveLength(0);
+    await expectToCarryOn(chat);
+  });
+
+  it("lets a tool call finish and stores how it ended, without another model call", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    const { signal, during } = openTab();
+    const reply = await chat.send("add it", [add(dish.dish_id), { say: "Added." }], {
+      signal,
+      beforeCall: during("add_to_cart"),
+    });
+    expect(reply.prompts).toHaveLength(1);
+    expect((await customer.call("view_cart", {})).items).toMatchObject([{ dish_id: dish.dish_id }]);
+    expect((await lastStored(customer)).steps).toMatchObject([
+      { tool: "add_to_cart", status: "done" },
+    ]);
+
+    await chat.send("yes", [{ say: "Yes to what?" }]);
+    expect(await ordersOf(customer)).toHaveLength(0);
+    await expectToCarryOn(chat);
+  });
+
+  it("stores an order that was being placed, and does not place it twice", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
+    const { signal, during } = openTab();
+    await chat.send("yes", [], { signal, beforeCall: during("place_order") });
+
+    const [order, ...more] = await ordersOf(customer);
+    expect(more).toEqual([]);
+    const stored = await lastStored(customer);
+    expect(stored.says).toMatch(/^Ordered\./);
+    expect(stored.orders).toMatchObject([{ data: { order_id: order?.id } }]);
+
+    await chat.send("yes", [{ say: "It is on its way." }]);
+    expect(await ordersOf(customer)).toHaveLength(1);
+    await expectToCarryOn(chat);
+  });
+
+  it("does not let a yes answer a question that never reached it", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const quantity = Math.ceil(2_100 / dish.price);
+    const chat = chatWith(customer);
+    await chat.send("a lot of it", [add(dish.dish_id, { quantity }), { say: "Added." }]);
+    const { signal, during } = openTab();
+    await chat.send("yes", [], { signal, beforeCall: during("place_order") });
+
+    // Stop was pressed, so half the reply is still on screen. The second question is not.
+    await chat.send("yes", [{ say: "Yes to what?" }]);
+    expect(await ordersOf(customer)).toHaveLength(0);
+  });
+
+  it("asks that question of someone who comes back and reads it", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const quantity = Math.ceil(2_100 / dish.price);
+    const chat = chatWith(customer);
+    await chat.send("a lot of it", [add(dish.dish_id, { quantity }), { say: "Added." }]);
+    const { signal, during } = openTab();
+    await chat.send("yes", [], { signal, beforeCall: during("place_order") });
+
+    const { id, says } = await lastStored(customer);
+    expect(says).toMatch(/second yes/);
+    await chat.send("yes", [], { replyTo: id });
+    expect(await ordersOf(customer)).toHaveLength(1);
+  });
+
+  it("still saves an allergy it was saving", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const { signal, leave } = openTab();
+    const reply = await chat.send("allergic to peanuts", [allergy, { say: "Noted." }], {
+      signal,
+      db: beforeTransaction(2, async () => {
+        leave();
+        await sleep(SLOW_MS);
+      }),
+    });
+    expect(reply.prompts).toHaveLength(1);
+    expect((await findProfile(db, customer.userId))?.allergens).toEqual(["peanut"]);
+    const stored = await lastStored(customer);
+    expect(stored.steps).toMatchObject([{ tool: "add_allergy", status: "done" }]);
+    expect(stored.says).not.toContain("could not save");
+    await expectToCarryOn(chat);
+  });
+
+  it("warns in the stored reply about an allergy that could not be saved", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const { signal, leave } = openTab();
+    await chat.send("allergic to peanuts", [allergy, { say: "Noted." }], {
+      signal,
+      db: beforeTransaction(2, async () => {
+        leave();
+        await sleep(SLOW_MS);
+        throw new Error("No connection");
+      }),
+    });
+    const stored = await lastStored(customer);
+    expect(stored.steps).toMatchObject([{ tool: "add_allergy", status: "refused" }]);
+    expect(stored.says).toContain("I could not save that allergy");
+    await expectToCarryOn(chat);
+  });
+
+  it.each<[string, LanguageModelV4StreamPart[]]>([
+    ["being named", [{ type: "tool-input-start", id: "c", toolName: "add_allergy" }]],
+    [
+      "named",
+      [
+        {
+          type: "tool-call",
+          toolCallId: "c",
+          toolName: "add_allergy",
+          input: '{"allergens":["peanuts"]}',
+        },
+      ],
+    ],
+  ])("warns about an allergy that was only %s", async (_, during) => {
+    const customer = await newCustomer(db);
+    const { signal, leave } = openTab();
+    await chatWith(customer).send("allergic to peanuts", [{ leaves: leave, during }], { signal });
+    expect((await lastStored(customer)).says).toContain("I could not save that allergy");
   });
 });
 

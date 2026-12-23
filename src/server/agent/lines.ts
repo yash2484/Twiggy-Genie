@@ -50,6 +50,7 @@ type Lines = {
   limit: string;
   lost: string;
   broke: string;
+  stopped: string;
   allergyNotSaved: string;
   questionNotSaved: string;
   yes: { place: string; goAhead: string };
@@ -84,6 +85,7 @@ export const LINES: Record<Language, Lines> = {
       "You have used up today's messages with me. Explore and your ticket still work, and you can order from there.",
     lost: "I got lost on that one. Could you say it another way?",
     broke: "Something broke on my side. Your ticket is safe. Please try that again.",
+    stopped: "I stopped before I was done. Check your ticket, then tell me what you still want.",
     allergyNotSaved:
       "I could not save that allergy, so dishes with it are not ruled out yet. Please add it on your profile before you order.",
     questionNotSaved:
@@ -118,6 +120,7 @@ export const LINES: Record<Language, Lines> = {
       "Aaj ke messages khatam ho gaye. Explore aur ticket chal rahe hain, wahan se order ho jayega.",
     lost: "Yeh samajh nahi aaya. Thoda alag tareeke se bataiye?",
     broke: "Meri taraf kuch toot gaya. Ticket safe hai. Ek baar phir try kijiye.",
+    stopped: "Baat beech mein ruk gayi. Ticket dekh lijiye, phir bataiye aur kya chahiye.",
     allergyNotSaved:
       "Yeh allergy save nahi ho payi, isliye woh dishes abhi hati nahi hain. Order karne se pehle ise apni profile mein add kar lijiye.",
     questionNotSaved:
