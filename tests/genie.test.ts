@@ -998,6 +998,30 @@ describe("a limit the user changes", () => {
     expect(reply.says).toContain(ORDER_QUESTION);
   });
 
+  it.each(["make it 200", "increase the budget to 200", "my budget is 200"])(
+    "settles a question about a dish's price on %j",
+    async (text) => {
+      const { chat, ticket, brownie } = await atTheSaladBar();
+      await chat.send("a dessert under 150", [add(brownie), { say: "Rich." }]);
+      const reply = await chat.send(text);
+      expect(reply.says).toContain(ORDER_QUESTION);
+      expect(await ticket()).toEqual({ [BROWNIE]: 1 });
+    },
+  );
+
+  it.each([
+    "go ahead and add the lassi",
+    "yes and add the lassi",
+    "forget the limit and add the lassi",
+    "increase the limit to 500 and add the lassi",
+  ])("does not ask again after %j", async (text) => {
+    const { customer, chat, ticket, bowl, lassi } = await atTheSaladBar(400);
+    await customer.call("add_to_cart", { dish_id: bowl });
+    await chat.send("add a lassi", [add(lassi), { say: "Cold." }]);
+    expect((await chat.send(text)).says).toContain(ORDER_QUESTION);
+    expect(await ticket()).toEqual({ [BOWL]: 1, [LASSI]: 1 });
+  });
+
   it("does not settle it when the new limit is still too low", async () => {
     const { chat, ticket, salad, chaat } = await askedAboutTwo();
     const reply = await chat.send("make it 900", [addAll(salad, chaat), { say: "Both." }]);

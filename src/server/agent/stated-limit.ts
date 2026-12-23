@@ -112,7 +112,7 @@ const rupeesIn = ([, digits = "", k]: RegExpExecArray) =>
   Number(digits.replaceAll(",", "")) * (k ? 1000 : 1);
 
 const THE_LIMIT = "(?:(?:the|my|our) )?(?:limit|budget|लिमिट|बजट)";
-const DONE = "(?: (?:now|instead|hai|kardo|kar do|kar de|कर दो|है))*";
+const DONE = "(?: (?:now|instead(?: of (?:₹|rs )?\\d+)?|hai|kardo|kar do|kar de|कर दो|है))*";
 const CHANGES = [
   `(?:increase|raise|change|set|update|bump|move|extend|stretch) (?:${THE_LIMIT}|it|that) (?:up )?(?:to|at) ${AMOUNT}${MONEY}`,
   `make (?:${THE_LIMIT}|it|that) (?:to )?${AMOUNT}${MONEY}`,

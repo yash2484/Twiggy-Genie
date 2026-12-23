@@ -8,6 +8,7 @@ describe("statedLimit", () => {
     // These change a limit they gave before, so they are about whatever that was about.
     ["make it 500 and add a lassi", 500, "same"],
     ["make it 1100 then", 1100, "same"],
+    ["make it 1100 instead of 400", 1100, "same"],
     ["my limit is 1100 now", 1100, "same"],
     ["increase the limit to 1100 and add both", 1100, "same"],
     ["raise it to 2k", 2000, "same"],

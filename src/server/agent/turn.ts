@@ -281,14 +281,15 @@ class Turn {
       const { rupees, per, rest } = raised;
       const cart = await this.deps.toolbox.call("view_cart", {});
       if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
-      const { dear, total, limit } = overruns(edits, [], cart.output, facts);
-      const eachDish = per === "dish" || (per === "same" && limit === null);
-      const fits = eachDish
+      const { total, limit } = overruns(edits, [], cart.output, facts);
+      // No limit on the whole ticket was broken, so the question was about the price of a dish.
+      const aboutDishes = per === "dish" || limit === null;
+      const fits = aboutDishes
         ? edits.every(({ dish_id }) => (facts.get(dish_id)?.price ?? 0) <= rupees)
-        : dear.length === 0 && total <= rupees;
+        : total <= rupees;
       if (!fits) return { reply: "other", edits };
       const held = edits.map(({ max_total: _, ...edit }) =>
-        eachDish ? { ...edit, max_price: rupees } : { ...edit, max_total: rupees },
+        aboutDishes ? { ...edit, max_price: rupees } : { ...edit, max_total: rupees },
       );
       return read(`yes ${rest}`, held);
     }

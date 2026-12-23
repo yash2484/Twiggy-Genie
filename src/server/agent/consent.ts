@@ -315,6 +315,8 @@ const APPROVAL: Record<Part, string[]> = {
         ["", "the ", "my "].map((the) => `${so} ${the}${limit}`),
       ),
       ...["", "the ", "my "].map((the) => `${the}${limit} doesnt matter`),
+      `remove the ${limit}`,
+      `no ${limit}`,
       `${limit} chhodo`,
       `${limit} chodo`,
       `${limit} rehne do`,
@@ -331,10 +333,10 @@ const APPROVAL: Record<Part, string[]> = {
     "ek aur",
   ],
   only: ["just", "only", "sirf", "सिर्फ"],
-  add: [...VERBS_AFTER_A_DISH, "add"],
+  add: [...VERBS_AFTER_A_DISH, "add", "lets add", "you can add"],
   // These need something after them.
   ask: [
-    ...["order", "send", "give me", "get me", "i want"],
+    ...["order", "send", "give me", "get", "get me", "put", "include", "i want", "id like"],
     ...["ill have", "ill take", "i will have", "i will take"],
     ...[
       "go with",
@@ -344,6 +346,7 @@ const APPROVAL: Record<Part, string[]> = {
       "lets go for",
       "lets do",
       "lets have",
+      "lets get",
     ],
   ],
   it: ["it", "that", "this", "isko", "ise", "ye", "yeh", "wo", "woh", "इसे", "ये"],
@@ -354,15 +357,33 @@ const APPROVAL: Record<Part, string[]> = {
     "both of them",
     "both of these",
     "both of those",
+    "both dishes",
+    "both the dishes",
+    "both items",
     "dono",
     "दोनों",
   ],
-  all: ["them", "them all", "all", "all of them", "these", "those", "sab", "saare", "सब", "सारे"],
+  all: [
+    "them",
+    "them all",
+    "all",
+    "all of them",
+    "all of it",
+    "everything",
+    "these",
+    "those",
+    "sab",
+    "saare",
+    "सब",
+    "सारे",
+  ],
   each: ["one of each", "one each", "1 of each", "ek ek", "एक एक"],
   joiner: ["and", "and also", "plus", "aur", "aur bhi", "और"],
   also: ["also"],
   too: ["too", "as well", "bhi", "भी"],
-  there: ["cart", "ticket", "order"].flatMap((it) => [`to the ${it}`, `to my ${it}`]),
+  there: ["cart", "ticket", "order"].flatMap((it) =>
+    ["to", "on", "in"].flatMap((on) => [`${on} the ${it}`, `${on} my ${it}`]),
+  ),
   filler: [
     ...POLITE,
     "anyway",
@@ -512,13 +533,13 @@ function read(tokens: string[], asked: AskedDish[]): Reading | null {
       if (!dish.wanted) return null;
       more(dish.too);
     } else {
-      // "Yes, and the salad" and "another salad" could be one more of a dish that is already in "yes".
-      const again = named.size === 0 && (parts.has("joiner") || parts.has("also"));
+      // "Another salad" and "two salads" want more of it than the question offered.
       const oneOrThe = dish.determiner === undefined || THE_ONE.has(dish.determiner);
-      if (again || !oneOrThe || (dish.determiner !== "the" && asked[index]?.quantity !== 1)) {
-        return null;
-      }
-      named.add(index);
+      if (!oneOrThe || (dish.determiner !== "the" && asked[index]?.quantity !== 1)) return null;
+      // "Yes, and the salad" says yes to all of it, salad included. "Go ahead and add the salad"
+      // picks the salad.
+      const stressed = previous === "joiner" || previous === "also";
+      if (!stressed || named.size > 0) named.add(index);
       if (dish.verb) parts.add("add");
       previous = "it";
     }
@@ -599,8 +620,11 @@ export function readStartAgain(text: string): Reply | "unclear" {
   const reading = readParts(text.replace(START_AGAIN, "yes"), []);
   if (typeof reading === "string") return reading;
   const { parts } = reading;
+  // "Yes, and that" may want both, like "add it too".
+  const onTop = parts.has("joiner") && parts.has("it");
   const plain: Part[] = ["agree", "joiner", "add", "it"];
-  if (parts.has("agree") && [...parts].every((part) => plain.includes(part))) return "yes";
+  const toThePoint = [...parts].every((part) => plain.includes(part));
+  if (parts.has("agree") && toThePoint && !onTop) return "yes";
   return parts.has("more") || parts.has("amount") || parts.has("only") ? "other" : "unclear";
 }
 

@@ -347,7 +347,14 @@ describe("readApproval", () => {
     ["its okay to go over", { reply: "yes" }],
     ["yes only", { reply: "other" }],
     ["only add the chaat", { reply: "yes", only: [1] }],
-    ["yes, and the salad too", { reply: "other" }],
+    ["yes, and the salad", { reply: "yes" }],
+    ["yes, and the salad too", { reply: "yes" }],
+    ["and the salad", { reply: "other" }],
+    ["go ahead and add the salad", { reply: "yes", only: [0] }],
+    ["yes go ahead and add the salad and the chaat", { reply: "yes", only: [0, 1] }],
+    ["go over the limit and add the chaat", { reply: "yes", only: [1] }],
+    ["remove the limit, add both", { reply: "yes" }],
+    ["no limit, add both", { reply: "yes" }],
     ["yes add another salad", { reply: "other" }],
     ["yes add both the salad and the chaat", { reply: "yes", only: [0, 1] }],
     ["just the salad then", { reply: "other" }],
@@ -359,6 +366,11 @@ describe("readApproval", () => {
 
   it.each(["yes add both", "yes add them"])("takes %j as both of one dish", (text) =>
     expect(readApproval(text, [{ name: "Mango Lassi", quantity: 2 }])).toEqual({ reply: "yes" }),
+  );
+
+  it.each(["go ahead and add the lassi", "yes and the lassi", "yes add the lassi"])(
+    "takes %j as a yes to the one dish in the question",
+    (text) => expect(readApproval(text, [{ name: "Mango Lassi", quantity: 1 }]).reply).toBe("yes"),
   );
 
   it("does not guess between two dishes that share the name", () => {
@@ -403,6 +415,8 @@ describe("readApproval", () => {
     "yes add it too",
     "yes add it to my ticket",
     "yes add both",
+    "yes and that",
+    "haan aur ye",
   ])("asks again before it empties a ticket on %j", (text) =>
     expect(readStartAgain(text)).toBe("unclear"),
   );
@@ -441,5 +455,51 @@ describe("readApproval", () => {
   it("does not widen what places an order", () => {
     expect(readReply("yes add it")).toBe("other");
     expect(readReply("its alright")).toBe("other");
+  });
+});
+
+/** Every sentence these make together. One wording that falls through asks the same question for ever. */
+const sentences = (...lists: string[][]) =>
+  lists.reduce((made, list) => made.flatMap((start) => list.map((end) => `${start}${end}`)), [""]);
+
+describe("ordinary sentences about a salad and a chaat", () => {
+  const ASKED = [
+    { name: "Quinoa Salad (Regular)", quantity: 1 },
+    { name: "Sprouts Chaat (Combo)", quantity: 1 },
+  ];
+  const VERBS = "add,put,include,get me,lets add,lets go with,ill take,i want,give me,you can add";
+  const verbs = VERBS.split(",");
+  const readings = (texts: string[]) => {
+    const found: Record<string, string> = {};
+    for (const text of texts) {
+      const approval = readApproval(text, ASKED);
+      const only = "only" in approval ? ` ${approval.only}` : "";
+      found[`${approval.reply}${only}`] ??= text;
+    }
+    return found;
+  };
+  const starts = ["", "yes ", "ok, ", "go ahead and ", "its fine, ", "forget the limit and "];
+
+  it("agree to both", () => {
+    const both = [" it", " both", " them", " both dishes", " everything", " them to my ticket"];
+    expect(Object.keys(readings(sentences(starts, verbs, both)))).toEqual(["yes"]);
+  });
+
+  it("agree to one", () => {
+    const one = [" the salad", " salad", " only the salad", " the quinoa salad", " the salad one"];
+    expect(Object.keys(readings(sentences(starts, verbs, one)))).toEqual(["yes 0"]);
+  });
+
+  it("agree to nothing when they refuse, wait or want something else", () => {
+    const dishes = [" it", " both", " the salad"];
+    const refusals = ["dont ", "yes but dont ", "maybe ", "should i ", "never ", "stop, dont "];
+    const endings = ["?", " later", " but not the chaat", " if its cheap", " and remove the bowl"];
+    const others = [" a coke", " something else", " a lighter one", " either", " neither"];
+    const texts = [
+      ...sentences(refusals, verbs, dishes),
+      ...sentences(starts, verbs, dishes, endings),
+      ...sentences(["", "yes ", "ok, ", "its fine, "], verbs, others),
+    ];
+    expect(Object.keys(readings(texts))).toEqual(["other"]);
   });
 });
