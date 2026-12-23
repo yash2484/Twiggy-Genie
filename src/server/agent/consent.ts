@@ -144,6 +144,14 @@ const POLITE = [
   "yaar",
   "now",
   "abhi",
+  // Only beside a yes or a no. On their own they are as often "no, that's fine".
+  "fine",
+  "thats fine",
+  "that is fine",
+  "thats ok",
+  "thats okay",
+  "that is ok",
+  "that is okay",
 ];
 
 /** Longest first, so "order kar do" is taken whole and not read as "kar do" with a stray word. */

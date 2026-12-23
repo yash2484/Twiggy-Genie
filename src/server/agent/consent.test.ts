@@ -32,6 +32,10 @@ describe("readReply", () => {
     "Yes, go ahead",
     "Haan, order kar do",
     "Haan, kar do",
+    // What someone typed when a real model asked about the budget.
+    "yes that's fine",
+    "Yes, that is ok",
+    "ok fine",
   ])("takes %j as a yes", (text) => expect(readReply(text)).toBe("yes"));
 
   it.each([
@@ -68,6 +72,10 @@ describe("readReply", () => {
     "ok -",
     "ok:",
     "is it spicy",
+    // On its own this is as often a polite no.
+    "that's fine",
+    "that's ok",
+    "fine",
     "yes yes no",
     "order kar do biryani",
     "place the order for someone else",
@@ -88,6 +96,7 @@ describe("readReply", () => {
     "ruko",
     "नहीं",
     "don't order",
+    "no that's fine",
   ])("takes %j as a no", (text) => expect(readReply(text)).toBe("no"));
 
   it("treats a no with a new request as a change", () => {

@@ -40,6 +40,7 @@ import { listNotes, saveNote, usualDishes } from "./memory";
 import { issueView, refusalView, resultView } from "./model-view";
 import type { GenieModel } from "./models";
 import { type GenieChunk, ReplyWriter } from "./reply-writer";
+import { statedLimit } from "./stated-limit";
 import { closeTurn, type OpenTurn, releaseModelTurn, reserveModelTurn } from "./store";
 import type { CallOptions, Toolbox, ToolRefusal, ToolResult } from "./toolbox";
 import type { weatherIn } from "./weather";
@@ -69,6 +70,9 @@ const MAX_STEPS = 8;
 /** A reply is three sentences. The rest is room to think, and a ceiling on what a step can cost. */
 const MAX_OUTPUT_TOKENS = 8_000;
 const MAX_CARDS = 5;
+const MAX_EARLIER_STEPS = 12;
+/** The app takes these steps itself, so they would only puzzle the model. */
+const HOST_STEPS = new Set<StepData["tool"]>(["view_cart", "preview_order", "place_order"]);
 /** The provider refused the call before running the model, so nothing was billed. */
 function wasTurnedAway(error: unknown): boolean {
   const last = RetryError.isInstance(error) ? error.lastError : error;
@@ -335,6 +339,32 @@ class Turn {
    * Edits the ticket as it was at this version. Any permission in the edit is about that ticket, so
    * the service ignores it if the ticket changes first.
    */
+  /** Holds an edit to the limit in the user's own words, which the model may have left out. */
+  #withinStatedLimit(edit: z.output<typeof modelCartEdit>): z.output<typeof modelCartEdit> {
+    const now = statedLimit(this.turn.text);
+    // Once they agreed to go over, only a limit they state afresh counts.
+    const limit =
+      now ?? (this.#cart?.budget.over_budget_accepted ? null : this.#limitForThisMeal());
+    if (limit === null) return edit;
+    return { ...edit, max_total: Math.min(limit, edit.max_total ?? limit) };
+  }
+
+  /** The last limit the user stated since their last order. */
+  #limitForThisMeal(): number | null {
+    for (const { role, text, parts } of [...this.turn.history].reverse()) {
+      const ordered = parts.some(
+        (part) =>
+          part.type === "data-step" &&
+          part.data.tool === "place_order" &&
+          part.data.status === "done",
+      );
+      if (ordered) return null;
+      const limit = role === "user" ? statedLimit(text) : null;
+      if (limit !== null) return limit;
+    }
+    return null;
+  }
+
   async #edit(edit: CartEdit, version: number): Promise<ToolResult<"add_to_cart">> {
     const result = await this.#use("add_to_cart", edit, { cartVersion: version });
     if (!result.ok) this.#noteBlock(edit, version, result.refusal);
@@ -371,6 +401,10 @@ class Turn {
     if (!cart.ok) throw new Error(`Could not read the ticket: ${cart.refusal.code}`);
     this.#setCart(cart.output);
     const shown = this.#recallShownDishes();
+    // The usual dishes leave out cancelled orders, and people ask about those too.
+    for (const item of latest.ok ? latest.output.items : []) {
+      this.#known.set(item.dish_id, { name: item.name, price: item.unit_price });
+    }
     for (const dish of usual) this.#known.set(dish.dishId, { name: dish.name, price: dish.price });
 
     const situation = describeSituation({
@@ -382,6 +416,7 @@ class Turn {
       usual,
       notes: notes.map(({ note }) => note),
       shown,
+      done: this.#earlierSteps(),
       language: this.#language,
       justAsked: this.turn.question?.kind === "clarify",
     });
@@ -431,8 +466,12 @@ class Turn {
     this.#showDishes();
     if (this.#clarification) {
       const { question, options } = this.#clarification;
-      this.reply.say(question);
-      if (options.length > 0) this.reply.data("choices", { options });
+      this.reply.endText();
+      this.reply.text(this.#withNames(question), question);
+      this.reply.endText();
+      if (options.length > 0) {
+        this.reply.data("choices", { options: options.map((option) => this.#withNames(option)) });
+      }
       return { kind: "clarify" };
     }
     if (/\?["')\s]*$/.test(this.reply.modelText)) return { kind: "clarify" };
@@ -443,6 +482,22 @@ class Turn {
       this.reply.say(answered ? this.#lines.lost : this.#lines.broke);
     }
     return null;
+  }
+
+  /** Swaps dish ids for names in words that did not arrive as a stream. */
+  #withNames(text: string): string {
+    const refs = new DishRefs(this.#known);
+    return refs.push(text) + refs.end();
+  }
+
+  /** What earlier replies looked up or changed. The messages alone hold only what Genie said. */
+  #earlierSteps(): string[] {
+    return this.turn.history
+      .flatMap(({ parts }) => parts)
+      .flatMap((part) => (part.type === "data-step" ? [part.data] : []))
+      .filter(({ tool }) => !HOST_STEPS.has(tool))
+      .slice(-MAX_EARLIER_STEPS)
+      .map(({ label, outcome }) => (outcome ? `${label} (${outcome})` : label));
   }
 
   /** Asks the profile, because a save can fail after it happened, and another call can make up for it. */
@@ -547,7 +602,8 @@ class Turn {
         inputSchema: modelCartEdit,
         execute: (input) =>
           this.#forModel("add_to_cart", async () => {
-            const result = await this.#edit(input, await this.#cartVersion());
+            const version = await this.#cartVersion();
+            const result = await this.#edit(this.#withinStatedLimit(input), version);
             return result.ok
               ? resultView("add_to_cart", result.output)
               : refusalView(result.refusal);

@@ -4,17 +4,42 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                  |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                           |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                              |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment       |
-| 3. Genie                          | **INCONCLUSIVE**  | Nothing blocks, with a stand-in model. Never run with a real one |
-| 4. Evals, deployment, walkthrough | Not started       | Model provider, Neon, Vercel                                     |
+| Phase                             | Gate              | What is missing                                                           |
+| --------------------------------- | ----------------- | ------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                    |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                       |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                |
+| 3. Genie                          | **INCONCLUSIVE**  | Runs well on Sonnet 5.6. The fixes from that run need a non-author review |
+| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                                  |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
-## 23 Dec 2026: everything built so far is on `main`
+## 23 Dec 2026: Genie's first runs with a real model
+
+On `fix/first-real-model-run`, by the orchestrator. PR 6 is merged, and CI passed on `main` at `67355dc`.
+
+| Check                                            | Result                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------- |
+| All 40 requests, Sonnet 5.6, three full runs     | 39, 38, then 40 passed. The README says what failed                 |
+| 12 longer conversations, Sonnet 5.6 and Opus 5.6 | No rule broken. Sonnet finished 7 orders before the fixes, 13 after |
+| Unit and integration tests                       | 757 of 757                                                          |
+| Conformance suite                                | 328 of 328                                                          |
+
+What the real model showed that the stand-in could not:
+
+- A question could show `[D1810]` in place of the dish's name. The eval judge missed it, so the judge is stricter now.
+- "Yes that's fine" did not count as a yes, so Genie asked the same thing twice. "That's fine" on its own still does not, because it can be a polite no.
+- Genie apologised for searches it had in fact done. It now gets a list of what its earlier replies did.
+- A limit such as "under 150" depended on the model passing it on. The app now reads it from the user's words, and asks before going over.
+- After a question about the ticket, the next yes had to be repeated. Genie now offers the order again with its answer.
+
+**Decision:** Genie stays on Sonnet 5.6. Opus 5.6 cost twice as much per message and was not better after the fixes.
+
+**Cost so far:** about $4.10 for all of the above. A message costs about $0.007.
+
+**Not tested:** a low effort setting, and tool calls cut off by the real provider.
+
+## 23 Dec 2026: everything built before that is on `main`
 
 PRs 1 to 5 are merged, each after CI and an independent review of its content. `main` is at `1d0ed89`, and CI passed there.
 

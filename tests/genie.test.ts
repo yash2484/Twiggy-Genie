@@ -470,6 +470,34 @@ describe("limits only the user can lift", () => {
     expect(await ordersOf(customer)).toHaveLength(1);
   });
 
+  it("holds the model to a limit the user stated, even if the model leaves it out", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    await chat.send(`something under ${dish.price - 1}`, [{ say: "Nothing fits." }]);
+    const asked = await chat.send("the first one please", [
+      add(dish.dish_id),
+      { say: "That is over what you said." },
+    ]);
+    expect(asked.says).toMatch(/Add it anyway\?/);
+    expect((await customer.call("view_cart", {})).items).toHaveLength(0);
+
+    // A yes lifts that limit, so the next change does not ask about it again.
+    expect((await chat.send("yes")).says).toMatch(/Shall I place the order\?/);
+    const more = await chat.send("make it two", [
+      { call: ["add_to_cart", { dish_id: dish.dish_id, quantity: 2, mode: "set" }] },
+      { say: "Two." },
+    ]);
+    expect(more.says).toMatch(/Shall I place the order\?/);
+    await chat.send("yes");
+    await chat.send("yes");
+    expect(await ordersOf(customer)).toHaveLength(1);
+
+    // It was about that meal, not the next one.
+    const next = await chat.send("the same again", [add(dish.dish_id), { say: "Again." }]);
+    expect(next.says).toMatch(/Shall I place the order\?/);
+  });
+
   it("asks before replacing a ticket from another restaurant", async () => {
     const customer = await newCustomer(db);
     const { restaurants } = await customer.call("search_restaurants", { max_price: 400 });
@@ -692,6 +720,51 @@ describe("what the model gets", () => {
     expect(first.says).toContain("Light or filling?");
     const second = await chat.send("Light", [{ say: "Here you go." }]);
     expect(second.prompts[0]?.tools?.map((tool) => tool.name)).not.toContain("ask_user");
+  });
+
+  it("writes dish names, not ids, in a question and its answers", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const reply = await chatWith(customer).send("something nice", [
+      { call: ["search_restaurants", { max_price: 400 }] },
+      {
+        call: [
+          "ask_user",
+          {
+            question: `Is [${dish.dish_id}] all right, or [D9999]?`,
+            options: [`[${dish.dish_id}]`, "Something else"],
+          },
+        ],
+      },
+    ]);
+    expect(reply.says).toContain(`Is ${dish.name} at ₹${dish.price} all right`);
+    expect(JSON.stringify(reply.chunks)).not.toMatch(/\[D\d+/);
+  });
+
+  it("says what Genie did in earlier replies, so it does not doubt its own searches", async () => {
+    const chat = chatWith(await newCustomer(db));
+    const first = await chat.send("sushi?", [
+      { call: ["search_restaurants", { query: "sushi" }] },
+      { say: "No sushi in your city." },
+    ]);
+    expect(JSON.stringify(first.prompts[0]?.prompt)).not.toContain("Already done");
+    const second = await chat.send("which is the quickest?", [{ say: "There is none." }]);
+    expect(JSON.stringify(second.prompts[0]?.prompt)).toMatch(/Already done.*sushi/);
+  });
+
+  it("can still name the dish in an order that was cancelled", async () => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    await chat.send("add it", [add(dish.dish_id), { say: "Added." }]);
+    await chat.send("yes");
+    const [order] = await ordersOf(customer);
+    await customer.call("cancel_order", { order_id: order?.id ?? "" });
+    const later = chatWith(customer);
+    const reply = await later.send("was I charged?", [
+      { say: `Your [${dish.dish_id}] order is cancelled.` },
+    ]);
+    expect(reply.says).toContain(`Your ${dish.name} at ₹${dish.price} order is cancelled.`);
   });
 
   it("cannot name a dish no tool returned", async () => {
