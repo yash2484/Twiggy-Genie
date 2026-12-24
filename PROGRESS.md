@@ -14,9 +14,9 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
-## 25 Dec 2026: Explore and menus, on `feat/explore-groups-and-rail`
+## 25 Dec 2026: Explore and menus, PR 10, merged at `24544bd`
 
-Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge. It is PR 10.
+Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge.
 
 - **Repeated dishes are grouped.** Every restaurant lists 25 dishes, but a median of 6 different ones (4 to 8). Of 696 groups in the dataset, none mixes diet, allergens or Jain status, and the code would keep such a pair apart. Friends in a group order see the same menu.
 - **Filters are a panel on wide screens and a sheet on narrower ones.** Each restaurant's dishes scroll sideways.
@@ -42,6 +42,14 @@ Fixed after both reviews, and seen in a browser on the production build:
 - Chrome 145 shows the message too. That version ignores the bars when it scrolls something into view.
 - After two quick adds the focus stays with the second dish.
 - Versions that share a name and a price now have different button names for a screen reader. In 285 of 696 dishes they were the same. Two dishes still have versions with nothing at all to tell them apart.
+
+**Third independent review, of the second fix (`db3a9cc`): PASS**, nothing blocking. CI passed on the same revision, and PR 10 was merged. On the live site, a guest can add a dish, sees why a second restaurant is refused on a phone, and can open the versions of a dish. Genie was not used for that check.
+
+Minor notes from that review, not fixed yet:
+
+- Genie's message box covers the lowest 12 px of a refusal on a laptop, and 4 px on a phone. The text and the buttons stay usable. `useCoveredHeight` should watch the border box.
+- When the cart loads more than about 2.5 s late on a phone, the ticket strip can appear over the buttons of a refusal. One old refusal can also stay on screen then.
+- A refusal can go when an earlier, slower add is confirmed after it.
 
 **Not done:** a real phone, Safari, Firefox and a screen reader.
 
