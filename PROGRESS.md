@@ -40,7 +40,16 @@ All tests (1,251), the black-box suite (329), lint, types and build pass at `bc4
 
 **Open:** when seven chats start at the same moment, the first replies take 20 to 29 s, against about 7 s with three at once. A stand-in model showed that the server adds about 4 s with 15 at once on one laptop process, with no lock or slow query behind it. The account's rate limit at Anthropic is **not** the cause: the Console shows a peak of 14% of the limit for that day.
 
-The saved timings point at our own server on its first requests. These were the first chats after the server had started. In the first messages, 3.4 to 6.1 s passed before the turn began, against 0.1 to 0.7 s in the later ones, and a search took 0.5 to 1.4 s, against about 0.1 s. The earlier test with the stand-in model warmed the server up first, so it could not show this. A new run with the stand-in model, on a server that had just started, was slow without any real model: 59 s for the first seven and 11 s for the next seven. The laptop was on battery and about 95% busy, so those numbers show the direction and not the size. **INCONCLUSIVE** until it is repeated on a quiet machine, and measured on the live link.
+In that run, 3.4 to 6.1 s of each first message passed before the turn began, which is before any model is called. In later messages it was 0.1 to 0.7 s. So part of the delay was ours. These were also the first chats after the server had started.
+
+A fresh server alone does not explain it. With a stand-in model that takes 1 s a step, on a quiet laptop on mains power:
+
+| Seven chats at once                      | Median reply | Before the turn |
+| ---------------------------------------- | ------------ | --------------- |
+| The first requests to a fresh server     | 5.6 s        | 1.0 s           |
+| The next seven, and the seven after them | 3.9 s        | 0.2 s           |
+
+The same test took 59 s and then 11 s when the laptop was on battery and about 95% busy, so a busy laptop matters far more than a fresh server. The slow run itself was on mains power, and how busy the laptop was then is not known. How long Anthropic took to start each reply was not recorded either. **INCONCLUSIVE**: measure it on the live link, first after a quiet spell and then with several chats at once.
 
 **Cost:** $0.30 for the chats and $0.59 for the evals, against an estimate of $0.85 together. API spend so far is about $5.25 of $7.82.
 
