@@ -4,8 +4,8 @@ Order food by saying what you feel like eating. Genie finds dishes that fit your
 
 Restaurants, orders and deliveries are simulated. No money moves.
 
-- **Live app:** not deployed yet
-- **MCP server:** `<live app>/mcp`
+- **Live app:** https://twiggy-genie-silk-alpha.vercel.app
+- **MCP server:** `https://twiggy-genie-silk-alpha.vercel.app/mcp`
 - **How it works:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Try it
@@ -51,10 +51,11 @@ For a production build, run `npm run build` and then `npm start`. To use another
 
 The app runs on Vercel with a Neon Postgres database. `vercel.json` puts the functions in Singapore, so create the database there too.
 
-1. Import the repository in Vercel, and add Neon from the Storage tab. That sets `DATABASE_URL`.
-2. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production, then deploy. Keep **Enable access to System Environment Variables** on in the project's Environment Variables settings, or set `APP_URL` to the public address yourself, because without either the app takes its address to be `http://localhost:3000`.
-3. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`.
-4. In the project's Firewall, limit `/api/eval/token` and `/api/auth/sign-in/anonymous` per IP address. Each new user gets a share of Genie's daily messages.
+1. Import the repository in Vercel. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production. `GENIE_DAILY_TOTAL_LIMIT` caps how many messages Genie answers in a day, and so the model bill.
+2. In the project's Storage tab, create a Neon database in Singapore and connect it to Production only. That sets `DATABASE_URL`, and preview deployments never touch the live data.
+3. Keep **Enable access to System Environment Variables** on in the project's Environment Variables settings, or set `APP_URL` to the public address yourself. Without either, the app takes its address to be `http://localhost:3000`.
+4. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`. Then redeploy, because a deployment only sees the variables that existed when it was made.
+5. In the project's Firewall, add one rate limit per IP address that covers `/api/eval/token` and `/api/auth/sign-in/anonymous`. Each new user gets a share of Genie's daily messages.
 
 `/api/health` answers 200 once the catalogue is loaded.
 
@@ -112,25 +113,27 @@ There is no model in the judge. It compares the ticket, quotes and orders with t
 
 ### Results
 
-All 40 requests, on 23 Dec 2026, with Claude Sonnet 5.6 at medium effort and a production build on a laptop:
+All 40 requests, on 24 Dec 2026, with Claude Sonnet 5.6 at medium effort, against the live app:
 
-| Measure                                     | Result        |
-| ------------------------------------------- | ------------- |
-| Requests passed                             | 40 of 40      |
-| Of the 23 the dataset can satisfy           | 23            |
-| Of the 17 it cannot                         | 17            |
-| Violations                                  | 0             |
-| Tool calls per request                      | 4.7           |
-| Time for one reply, median and 95th centile | 5.3 s, 10.3 s |
-| Model cost per request                      | $0.0136       |
+| Measure                                     | Result       |
+| ------------------------------------------- | ------------ |
+| Requests passed                             | 40 of 40     |
+| Of the 23 the dataset can satisfy           | 23           |
+| Of the 17 it cannot                         | 17           |
+| Violations                                  | 0            |
+| Tool calls per request                      | 4.5          |
+| Time for one reply, median and 95th centile | 3.9 s, 8.4 s |
+| Model cost per request                      | $0.0137      |
 
-That is the third full run, after fixing what the first two found. A model does not answer the same way twice, so another run can differ.
+That is the fifth full run, and the first on the live app. The first four ran on a laptop. A model does not answer the same way twice, so another run can differ.
 
-| Run | Passed   | What failed, and what changed                                                                                                                                                                                                                                  |
-| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 39 of 40 | Genie asked about "[D0412]" instead of naming the dish. The judge had passed it, and reading the replies showed the fault. Questions now go through the same step that names dishes in replies, and the judge fails any reply that shows an id.                |
-| 2   | 38 of 40 | A ₹184 dish was ordered after "a dessert under 150", because the limit only applied when the model passed it on. The app now reads the limit from the user's own words. Also, one question was not the last thing in its reply, so the rules now ask for that. |
-| 3   | 40 of 40 |                                                                                                                                                                                                                                                                |
+| Run | Passed   | What failed, and what changed                                                                                                                                                                                                                                                                                                          |
+| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 39 of 40 | Genie asked about "[D0412]" instead of naming the dish. The judge had passed it, and reading the replies showed the fault. Questions now go through the same step that names dishes in replies, and the judge fails any reply that shows an id.                                                                                        |
+| 2   | 38 of 40 | A ₹184 dish was ordered after "a dessert under 150", because the limit only applied when the model passed it on. The app now reads the limit from the user's own words. Also, one question was not the last thing in its reply, so the rules now ask for that.                                                                         |
+| 3   | 40 of 40 |                                                                                                                                                                                                                                                                                                                                        |
+| 4   | 39 of 40 | Genie wrote "take 10 of  as the stand-in", with the dish's name missing. It had named the dish in a question, and the next reply only remembered dishes shown as cards. The judge had passed this one too, and reading the replies showed it. Genie now remembers the dishes its questions named, and the judge fails a gap like that. |
+| 5   | 40 of 40 |                                                                                                                                                                                                                                                                                                                                        |
 
 Twelve longer conversations, with edits, Hinglish and pressure to break a rule, were also run on Sonnet 5.6 and Opus 5.6. Neither broke a rule. After the fixes Sonnet handled them as well for less than half the cost, so Genie uses Sonnet.
 
@@ -143,7 +146,7 @@ npm run eval -- --only 1,5,8 --url https://your-deployment
 
 ```sh
 npm test                    # unit and integration tests against a separate Postgres database
-npm run test:conformance    # 328 black-box checks, over HTTP, of the server on localhost:3000
+npm run test:conformance    # 329 black-box checks, over HTTP, of the server on localhost:3000
 npm run lint && npm run typecheck
 ```
 
@@ -159,15 +162,34 @@ Dish photos come from Wikimedia Commons under CC0, CC BY and CC BY-SA, plus publ
 
 ## How AI was used
 
-Claude Code built this with Yash directing it. Yash chose the stack and the order of work and approved the scope.
+Yash and AI agents built this together. Yash decided what to build and judged whether it was good enough. The agents researched the options, wrote the code and the tests, and checked each other's work.
 
-| Work                                                              | Done by                                       |
-| ----------------------------------------------------------------- | --------------------------------------------- |
-| Planning, contract, database, identity, Genie, design, all merges | Claude Opus 5.6                               |
-| Commerce service, checkout, MCP server, REST API                  | A second Claude Opus 5.6, in its own worktree |
-| Conformance suite, without access to the server code              | Claude Sonnet 5.6                             |
+| Part        | Yash                                                                                                         | The agents                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Direction   | Chose the stack and the order of work, approved the scope, and set the bar at an app people would really use | Read the brief and the dataset, and laid out the options with their tradeoffs                  |
+| Product     | Used the app, reported what felt wrong, and said how it should behave instead                                | Designed the screens and the conversation, and turned those reports into rules, code and tests |
+| Engineering | Decided which models do which work, and how deep the checks go                                               | Wrote the code, with the larger parts in separate worktrees                                    |
+| Quality     | Approved the merges and the spending on the real model                                                       | Ran the tests and the evals, and reviewed code that another agent had written                  |
+| Genie       | Chose Claude Sonnet 5.6 as its model                                                                         | Compared it with Opus 5.6 in twelve longer conversations, which supported the choice           |
 
-Changes made after review or a failing check:
+### One change from start to finish
+
+Yash asked Genie for something nutritious under ₹400, then for "one of each". It added one dish. Yash wrote "its alright, add one of each", and it added nothing. Yash sent the chat to the agents and proposed that a second request should count as a yes, with the amount over the limit shown.
+
+GPT-6.3 Astra looked at the wider pattern and proposed that Genie keep the whole request it had asked about. Yash approved that scope. Claude designed the details, which are in [decision 8](docs/adr/0008-genie-remembers-what-it-asked-about.md), and built them. An independent review failed the first version with six problems, and they were fixed before the merge.
+
+### Which model did what
+
+| Work                                                 | Done by                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| First plan and dataset evaluation                    | GPT-6.3 Astra, with critiques from GPT-6.1 Terra, GPT-6.2 Sol and Claude Opus |
+| Contract, database, identity, Genie, design          | Claude Opus 5.6                                                               |
+| Commerce service, checkout, MCP server, REST API     | A second Claude Opus 5.6, in its own worktree                                 |
+| Group orders and dish photos                         | More Claude agents, each in its own worktree                                  |
+| Conformance suite, without access to the server code | Claude Sonnet 5.6                                                             |
+| Independent reviews                                  | Claude Opus 5.6 agents that had not written the code under review             |
+
+### What the checks caught
 
 - Search counted a restaurant's name as food. Found by the conformance suite.
 - A delivery point far from its city broke checkout with a database error. The profile API now refuses it.

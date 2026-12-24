@@ -96,20 +96,22 @@ Known, not fixed, from the fifth review. In each case the order question still s
 
 https://twiggy-genie-silk-alpha.vercel.app runs on Vercel with a Neon database in Singapore. Yash made both. With Yash's agreement the orchestrator loaded the catalogue and the test logins, and redeployed `574e259` so that it could reach the database.
 
-| Check against the live site, `574e259`, without the model | Result                                                               |
-| --------------------------------------------------------- | -------------------------------------------------------------------- |
-| `/api/health`                                             | 200, 120 restaurants and 3,000 dishes                                |
-| Black-box suite, in three parts                           | 329 passed                                                           |
-| MCP Inspector, a real MCP client                          | Connected, exactly eight tools, and a search answered                |
-| Browser: test login, add, quote, order                    | Worked, with no failed request                                       |
-| Browser: guest at 390 px                                  | Worked, and nothing is wider than the screen                         |
-| Rate limit on new users                                   | Not on yet: 75 quick requests, none refused. Yash is adding the rule |
+| Check against the live site, `574e259`, without the model | Result                                                                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `/api/health`                                             | 200, 120 restaurants and 3,000 dishes                                                                                  |
+| Black-box suite, in three parts                           | 329 passed                                                                                                             |
+| MCP Inspector, a real MCP client                          | Connected, exactly eight tools, and a search answered                                                                  |
+| Browser: test login, add, quote, order                    | Worked, with no failed request                                                                                         |
+| Browser: guest at 390 px                                  | Worked, and nothing is wider than the screen                                                                           |
+| All 40 evals with the real model, `7ad0133`               | 40 passed, no violations, 3.9 s median and 8.4 s at the 95th centile, $0.55. Every reply was read and none hid a fault |
+| Rate limit on new users                                   | On: of 75 quick requests, 60 were let in and 15 refused, and it lifted after a minute                                  |
+
+PR 8 is merged as `7ad0133` and live. **Slow first replies: not seen on the live site.** The first message of a chat took 4.4 s at the median and 11.0 s at the 95th centile, with six chats at once, and 7.0 s for one alone right after a deployment. The earlier cause on the laptop stays unexplained.
 
 Next, in this order:
 
-1. All 40 evals against the live site, after `fix/ticket-over-budget` is merged and deployed. Yash has agreed to the cost.
-2. The README. Yash wants to write part of it, so it is not in this pull request. A draft is on the local branch `docs/readme-draft`. It needs the live link, the AI usage log and the latest eval numbers.
-3. Check the rate limit again once the rule is published.
+1. The README. Yash wants to write part of it, so those edits come before the pull request. The draft is on `docs/readme`, with the live link and the numbers from the live run.
+2. Practice for the walkthrough, the three-line description, and the submission.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
