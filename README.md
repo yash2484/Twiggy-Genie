@@ -61,9 +61,11 @@ claude mcp add --transport http twiggy https://twiggy-genie-silk-alpha.vercel.ap
 
 It has exactly eight tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`. With your own account, make a token on the Connect page.
 
-## What the brief asked for
+## Features
 
-| Asked for                   | What is built                                                                                                                                     | Code                                               |
+In order of priority: **M** is a must-have in the brief, **G** is good to have, and the rest are bonuses.
+
+| Feature                     | What is built                                                                                                                                     | Code                                               |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | **M1** Accounts and profile | Sign-up, login and one-tap guests. Address, diet, allergies and budget. Each cart and order belongs to one user                                   | [`identity`](src/server/identity)                  |
 | **M2** Commerce API         | Filters for cuisine, diet, price, rating and delivery time. An order moves by itself from placed to delivered. Closed kitchens cannot take orders | [`commerce`](src/server/commerce)                  |
@@ -156,15 +158,15 @@ The price is in dollars per million tokens: input, output, cache read, cache wri
 
 I built this with AI agents. I chose the product, the stack, the scope and what counted as good enough. Agents laid out options, wrote most of the code and tests, and reviewed each other's work.
 
-| Work                                | Me                                                            | AI                                                                                                     |
-| ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Plan and dataset study              | Chose the stack and the order of work, and approved the scope | GPT-6.3 Astra drafted it. GPT-6.1 Terra, GPT-6.2 Sol and Claude Opus criticised it                     |
-| Server, Genie, design, group orders | Set the bar, used the app, and reported what felt wrong       | Claude Opus 5.6, with the larger parts split between agents                                            |
-| Black-box tests                     | Decided how deep the checks go                                | Claude Sonnet 5.6, without access to the server code                                                   |
-| Reviews                             | Approved the merges                                           | Claude Opus 5.6 agents that had not written the code under review                                      |
-| Genie's model                       | Chose Claude Sonnet 5.6                                       | Compared it with Opus 5.6 in twelve longer chats. Neither broke a rule, and Sonnet cost less than half |
+| Work                                | Me                                                                                                             | AI                                                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Plan and dataset study              | Chose the stack, weighed the options, and decided the scope and the order of work                              | GPT-6.3 Astra, GPT-6.1 Terra, GPT-6.2 Sol and Claude Opus laid out options, criticised them and compared how each could turn out |
+| Server, Genie, design, group orders | Set the quality bar, used the app, and reported what felt wrong, what to improve and how                       | Claude Opus 5.6, with the larger parts split between agents                                                                      |
+| Black-box tests                     | Decided how deep the checks go                                                                                 | Claude Sonnet 5.6, without access to the server code                                                                             |
+| Reviews                             | Went through the pull requests, and approved each one only when it fit                                         | Claude Opus 5.6 agents that had not written the code under review                                                                |
+| Genie's model                       | Chose Claude Sonnet 5.6 after comparing it with Opus 5.6. Neither broke a rule, and Sonnet cost less than half | Ran the same twelve longer chats on both                                                                                         |
 
-**Where I checked it.** I ordered with Genie myself, which is how "add one of each" came up. I proposed that asking a second time should count as a yes and that the ticket should show the amount over the limit. That became decision 8.
+**Where I checked it.** I went through Genie myself many times, testing it the way a customer would. That is how I found the "add one of each" problem. I proposed that asking a second time should count as a yes and that the ticket should show the amount over the limit. That became decision 8.
 
 **Where AI is not used.** The model has no say in allergies, diets, spending limits, reading a yes or placing an order. No model judges the evals.
 
