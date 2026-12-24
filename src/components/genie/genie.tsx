@@ -9,6 +9,7 @@ import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
 import { hasPhoto } from "../food/dish-photo";
+import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
@@ -75,6 +76,7 @@ function Conversation({
   const router = useRouter();
   const { applyCart, applyQuote, applyOrder, doubtQuote } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
+  const composer = useCoveredHeight("--composer-height");
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
   const answerAloud = useRef(false);
   const { reading, read, hush } = useReadAloud();
@@ -135,7 +137,12 @@ function Conversation({
             </Button>
           </div>
           <h1 className="sr-only">Genie</h1>
-          <div role="log" aria-label="Conversation" className="flex-1 space-y-7 pt-2 pb-8">
+          {/* The message box covers the bottom of the page here, on top of the bars. */}
+          <div
+            role="log"
+            aria-label="Conversation"
+            className="flex-1 space-y-7 pt-2 pb-8 [--covered:calc(var(--dock-height,0px)+var(--composer-height,0px))]"
+          >
             {messages.map((message, index) => {
               const last = index === messages.length - 1;
               return (
@@ -155,6 +162,7 @@ function Conversation({
       )}
       {/* The same box in both states, so what is typed and the focus survive the first message. */}
       <div
+        ref={composer}
         className={cn(
           !empty && "sticky bottom-[var(--dock-height,0px)] z-10 bg-ground pb-4 sm:pb-6",
         )}

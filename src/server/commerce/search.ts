@@ -29,6 +29,7 @@ interface Match extends CatalogueEntry {
 export async function searchRestaurants(
   ctx: CommerceContext,
   args: SearchArgs,
+  dishesPerRestaurant = DISHES_PER_RESTAURANT,
 ): Promise<SearchResult> {
   const profile = await requireProfile(ctx.db, ctx.userId);
   const extra = parseAllergens(args.exclude_allergens ?? []);
@@ -81,7 +82,7 @@ export async function searchRestaurants(
       ...toRestaurant(first.restaurant, profile),
       match_count: all.length,
       dishes: all
-        .slice(0, DISHES_PER_RESTAURANT)
+        .slice(0, dishesPerRestaurant)
         .map((match) => toDish(match.dish, match.travel, match.violations)),
     })),
     total_restaurants: groups.length,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useProfile } from "@/client/profile-context";
 import type { SuggestedDish } from "@/contract/chat";
-import { AddControl, RefusalNote, useAddDish } from "../food/add-control";
+import { AddControl, RefusalNote, useAddDish, useTicketList } from "../food/add-control";
 import { DishPhoto } from "../food/dish-photo";
 import { price } from "../food/format";
 import { PhotoNote } from "../food/photo-note";
@@ -31,7 +31,7 @@ export function Suggestions({
 }
 
 function Suggestion({ dish }: { dish: SuggestedDish }) {
-  const add = useAddDish(dish);
+  const add = useAddDish(useTicketList(), dish.dish_id);
   const { allergens } = useProfile();
   const [blocked] = dish.blocked_reasons;
   return (
@@ -64,7 +64,7 @@ function Suggestion({ dish }: { dish: SuggestedDish }) {
             )}
           </p>
         </div>
-        {dish.orderable && <AddControl dish={dish} state={add} />}
+        {dish.orderable && <AddControl itemName={dish.name} state={add} />}
       </div>
       <RefusalNote state={add} />
     </li>

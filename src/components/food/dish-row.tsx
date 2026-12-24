@@ -1,65 +1,63 @@
 "use client";
 
-import type { Dish } from "@/contract/tools";
-import type { Allergen } from "@/domain/allergens";
 import { cn } from "../ui/cn";
-import { AddControl, type AddDish, RefusalNote, useAddDish } from "./add-control";
+import { AddControl, RefusalNote } from "./add-control";
 import { DishPhoto } from "./dish-photo";
+import { useShownVersion, type VersionedDishProps, VersionPicker } from "./dish-versions";
 import { price } from "./format";
 import { VegMark } from "./veg-mark";
-import { allergenEvidence, spiceWord } from "./words";
+import { allergenEvidence, dishFacts } from "./words";
 
-interface DishProps {
-  dish: Dish;
-  /** The reader's own allergies, to say what the labels do and do not list. */
-  avoid: readonly Allergen[];
-}
-
-/** A dish that goes on the user's own ticket. */
-export function TicketDish(props: DishProps) {
-  return <DishRow {...props} add={useAddDish(props.dish)} />;
-}
-
-export function DishRow({ dish, avoid, add }: DishProps & { add: AddDish }) {
-  const blocked = !dish.orderable;
+/** A dish across the page: on a menu, and in search results with only a dish or two each. */
+export function DishRow({ dish, avoid, list }: VersionedDishProps) {
+  const { shown, add, show } = useShownVersion(dish, list);
+  const blocked = !shown.orderable;
   return (
     <li className="py-5">
       <div className="flex gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2.5">
-            <VegMark type={dish.veg_type} className="mt-0.5" />
+            <VegMark type={shown.veg_type} className="mt-0.5" />
             <h3
               className={cn(
                 "font-semibold text-lg leading-tight tracking-normal",
                 blocked && "text-ink-soft",
               )}
             >
-              {dish.name}
+              {shown.name}
             </h3>
           </div>
           <p className="numeric mt-1.5 flex flex-wrap items-baseline gap-x-2.5">
-            <span className="font-semibold text-lg leading-none">{price(dish.price)}</span>
-            <span className="text-ink-soft">
-              {dish.eta_minutes} min · {spiceWord(dish.spice_level)} · rated {dish.rating}
-            </span>
+            <span className="font-semibold text-lg leading-none">{price(shown.price)}</span>
+            <span className="text-ink-soft">{dishFacts(shown)}</span>
           </p>
           {blocked ? (
             <ul className="mt-2 text-danger text-sm leading-snug">
-              {dish.blocked_reasons.map((reason) => (
+              {shown.blocked_reasons.map((reason) => (
                 <li key={reason.code}>{reason.message}</li>
               ))}
+              {dish.versions.length > 1 && (
+                <li className="text-ink-soft">
+                  The same goes for all {dish.versions.length} versions of it.
+                </li>
+              )}
             </ul>
           ) : (
-            <p className="mt-2 text-ink-soft text-sm leading-snug">
-              {allergenEvidence(dish, avoid)}
-            </p>
+            <>
+              <p className="mt-2 text-ink-soft text-sm leading-snug">
+                {allergenEvidence(shown, avoid)}
+              </p>
+              <div className="mt-1">
+                <VersionPicker dish={dish} avoid={avoid} list={list} shown={shown} onShow={show} />
+              </div>
+            </>
           )}
         </div>
-        <div className="relative w-28 shrink-0 pb-4 sm:w-32">
-          <DishPhoto name={dish.name} muted={blocked} className="aspect-square w-full" />
+        <div className="relative w-28 shrink-0 self-start pb-4 sm:w-32">
+          <DishPhoto name={shown.name} muted={blocked} className="aspect-square w-full" />
           {!blocked && (
             <div className="absolute inset-x-0 bottom-0 flex justify-center">
-              <AddControl dish={dish} state={add} />
+              <AddControl itemName={shown.name} state={add} />
             </div>
           )}
         </div>

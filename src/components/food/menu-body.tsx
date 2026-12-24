@@ -3,9 +3,13 @@
 import { type ReactNode, useState } from "react";
 import type { JoinedGroup } from "@/contract/group";
 import type { Dish } from "@/contract/tools";
+import type { Allergen } from "@/domain/allergens";
 import { Button } from "../ui/button";
 import { DishRowSkeleton, Skeleton } from "../ui/skeleton";
+import type { DishList } from "./add-control";
+import { DishRow } from "./dish-row";
 import { PhotoNote } from "./photo-note";
+import { type DishVersions, groupVersions, topRatedFirst } from "./versions";
 
 /** One restaurant's menu: what the reader can order, then what they cannot and why. */
 export function MenuBody({
@@ -14,7 +18,8 @@ export function MenuBody({
   intro,
   dishes,
   warnings,
-  renderDish,
+  avoid,
+  list,
 }: {
   restaurant: NonNullable<JoinedGroup["restaurant"]>;
   /** "18 min away", or whose door it is measured from. */
@@ -22,14 +27,19 @@ export function MenuBody({
   intro?: ReactNode;
   dishes: readonly Dish[];
   warnings: readonly string[];
-  renderDish: (dish: Dish) => ReactNode;
+  /** The reader's own allergies. */
+  avoid: readonly Allergen[];
+  list: DishList;
 }) {
   const [showBlocked, setShowBlocked] = useState(false);
-  const orderable = dishes.filter((dish) => dish.orderable);
-  const blocked = dishes.filter((dish) => !dish.orderable);
-  const list = (items: Dish[]) => (
+  const all = groupVersions(topRatedFirst(dishes));
+  const orderable = all.filter(({ versions }) => versions[0].orderable);
+  const blocked = all.filter(({ versions }) => !versions[0].orderable);
+  const rows = (items: DishVersions[]) => (
     <ul className="grid gap-x-10 divide-y divide-line xl:grid-cols-2 xl:divide-y-0">
-      {items.map(renderDish)}
+      {items.map((dish) => (
+        <DishRow key={dish.versions[0].dish_id} dish={dish} avoid={avoid} list={list} />
+      ))}
     </ul>
   );
   return (
@@ -53,7 +63,7 @@ export function MenuBody({
       </header>
       <h2 className="sr-only">Menu</h2>
       {orderable.length > 0
-        ? list(orderable)
+        ? rows(orderable)
         : restaurant.is_open && (
             <p className="pt-6 text-lg">Nothing on this menu fits your food rules.</p>
           )}
@@ -71,7 +81,7 @@ export function MenuBody({
           >
             {showBlocked ? "Hide them" : "Show them and why"}
           </Button>
-          {showBlocked && list(blocked)}
+          {showBlocked && rows(blocked)}
         </section>
       )}
       <PhotoNote />

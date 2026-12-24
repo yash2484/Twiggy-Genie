@@ -14,6 +14,37 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
+## 25 Dec 2026: Explore and menus, on `feat/explore-groups-and-rail`
+
+Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge. It is PR 10.
+
+- **Repeated dishes are grouped.** Every restaurant lists 25 dishes, but a median of 6 different ones (4 to 8). Of 696 groups in the dataset, none mixes diet, allergens or Jain status, and the code would keep such a pair apart. Friends in a group order see the same menu.
+- **Filters are a panel on wide screens and a sheet on narrower ones.** Each restaurant's dishes scroll sideways.
+- **The eight tools have not changed.** The website asks for every matching dish with `dishes=all`. The search tool still returns five.
+- Found on the way: a filter showed as chosen only after a trip to the server. It now shows at once.
+
+| Author's check                                                                            | Result                                                                                  |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| All tests, black-box suite against the production build, lint, types, build               | 1,264 and 329 passed, the rest pass                                                     |
+| Explore at seven widths, 320 to 1440 px                                                   | No sideways overflow                                                                    |
+| Picking a version, a refusal, filters by keyboard, a friend's picks, Genie's cards        | Work. Genie's reply was a stand-in, so no credit was used                               |
+| A filter tap on the production build, on a busy laptop, then with the processor slowed 4x | Shows in 9 to 33 ms, then 82 to 422 ms. The full list takes 0.5 s, then 3.2 s to redraw |
+
+**First independent review: FAIL.** A new Opus 5.6 agent that wrote none of it checked `cc4cd01` against six criteria. Five passed. The sixth found that a refused Add on a phone could look as if nothing had happened, because the reason appeared about 235 px lower, under the row of cards and often behind the ticket bar.
+
+**Second independent review, of the fix alone (`f49b7b7`): FAIL.** Another new Opus 5.6 agent confirmed that the message is now visible. It found two faults in the fix. An old refusal was hidden, not cleared, so it came back when the ticket was changed back, and the page jumped to it. A cart that loaded late also removed a refusal that was still true.
+
+Fixed after both reviews, and seen in a browser on the production build:
+
+- A refusal scrolls into view, clear of the bars at the bottom, and of the message box in Genie's chat. Both of its buttons were in view at seven widths from 320 to 1440 px, also when Add sat just above the bars.
+- A keyboard user keeps their place. Before, every added or removed dish sent the focus back to the top of the page.
+- An old refusal goes for good once the user's own dishes change. A late cart or a friend's pick does not remove one that is still true.
+- Chrome 145 shows the message too. That version ignores the bars when it scrolls something into view.
+- After two quick adds the focus stays with the second dish.
+- Versions that share a name and a price now have different button names for a screen reader. In 285 of 696 dishes they were the same. Two dishes still have versions with nothing at all to tell them apart.
+
+**Not done:** a real phone, Safari, Firefox and a screen reader.
+
 ## 24 Dec 2026, evening: PR 7 merged and run with the real model
 
 Yash approved the merge and the paid runs. PR 7 is on `main` at `574e259`, after CI passed on `d0e98e8`.

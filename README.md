@@ -83,7 +83,9 @@ In order of priority: **M** is a must-have in the brief, **G** is good to have, 
 
 You can also order without Genie. The menu, the ticket and checkout work if the model is down.
 
-![A restaurant's menu for a vegetarian guest who avoids peanuts, with the ticket beside it.](docs/images/menu.webp)
+![Explore for a vegetarian guest who avoids peanuts. Filters on the left, each restaurant's dishes in a row, what was left out and why above them, and the ticket on the right.](docs/images/explore.webp)
+
+![A restaurant's menu for the same guest, with the ticket beside it.](docs/images/menu.webp)
 
 ## How it stays safe
 
@@ -186,7 +188,7 @@ npm run dev                    # http://localhost:3000
 Put a [Claude Console](https://platform.claude.com) key in `GENIE_API_KEY` to talk to Genie. Without one, Genie says it is offline and the rest works. For another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`.
 
 ```sh
-npm test                       # 1,251 unit and integration tests, on a separate database
+npm test                       # 1,264 unit and integration tests, on a separate database
 npm run test:conformance       # 329 black-box checks of the running app
 npm run lint && npm run typecheck
 ```

@@ -3,26 +3,38 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  memo,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useOptimistic,
+  useState,
+} from "react";
 import { api } from "@/client/api";
 import { useProfile } from "@/client/profile-context";
 import type { ToolOutput } from "@/contract/tools";
-import { TicketDish } from "../food/dish-row";
+import type { Allergen } from "@/domain/allergens";
+import { type DishList, useTicketList } from "../food/add-control";
+import { DishCard } from "../food/dish-card";
+import { DishRow } from "../food/dish-row";
 import { allergenWord, DIET_WORDS, listWords } from "../food/format";
 import { PhotoNote } from "../food/photo-note";
+import { type DishVersions, groupVersions } from "../food/versions";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Notice } from "../ui/notice";
-import { DishRowSkeleton } from "../ui/skeleton";
+import { Rail, RailArrows, useRail } from "../ui/rail";
+import { DishCardSkeleton, Skeleton } from "../ui/skeleton";
+import { FilterButton, FilterPanel } from "./filter-controls";
 import {
-  CUISINES,
+  CUISINE_OPTIONS,
   type ExploreFilters,
-  PRICE_OPTIONS,
   readFilters,
   SORT_OPTIONS,
-  SPICE_OPTIONS,
-  TIME_OPTIONS,
   toSearch,
   writeFilters,
 } from "./filters";
@@ -32,8 +44,8 @@ type SearchResult = ToolOutput<"search_restaurants">;
 const NO_FILTERS: ExploreFilters = { q: "", cuisine: "", price: "", time: "", spice: "", sort: "" };
 
 export function Explore() {
-  const router = useRouter();
-  const filters = readFilters(useSearchParams());
+  // The URL holds the filters, and it changes a moment after a tap. The page shows the tap at once.
+  const [filters, show] = useOptimistic(readFilters(useSearchParams()));
   const profile = useProfile();
   const search = toSearch(filters);
   const { data, error, isPending, isPlaceholderData, refetch } = useQuery({
@@ -43,103 +55,192 @@ export function Explore() {
   });
 
   const update = (change: Partial<ExploreFilters>) => {
-    const query = writeFilters({ ...filters, ...change });
-    router.replace(query ? `/explore?${query}` : "/explore", { scroll: false });
+    const next = { ...filters, ...change };
+    const query = writeFilters(next);
+    startTransition(() => {
+      show(next);
+      // Not the router, which would ask the server for a page that has not changed.
+      window.history.replaceState(null, "", query ? `/explore?${query}` : "/explore");
+    });
   };
+
+  // A long list takes a slow phone a while to draw. The filters stay quick by going first.
+  const results = useDeferredValue(data);
 
   return (
     <div className="px-4 pt-6 pb-16 sm:px-6">
       <h1 className="text-3xl">Explore {profile.city}</h1>
-      <SearchBox value={filters.q} onChange={(q) => update({ q })} />
-      <CuisineTabs value={filters.cuisine} onChange={(cuisine) => update({ cuisine })} />
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Choice
-          label="Price"
-          options={PRICE_OPTIONS}
-          value={filters.price}
-          onChange={(price) => update({ price })}
-        />
-        <Choice
-          label="Delivery time"
-          options={TIME_OPTIONS}
-          value={filters.time}
-          onChange={(time) => update({ time })}
-        />
-        <Choice
-          label="Spice"
-          options={SPICE_OPTIONS}
-          value={filters.spice}
-          onChange={(spice) => update({ spice })}
-        />
-        <Choice
-          label="Sort by"
-          options={SORT_OPTIONS}
-          value={filters.sort}
-          onChange={(sort) => update({ sort })}
-        />
-      </div>
+      <div className="mt-4 xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-x-8">
+        <FilterPanel filters={filters} onChange={update} />
+        <div className="min-w-0">
+          <div className="flex gap-3">
+            <SearchBox value={filters.q} onChange={(q) => update({ q })} />
+            <SortBy value={filters.sort} onChange={(sort) => update({ sort })} />
+          </div>
+          <div className="relative -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 xl:hidden">
+            <FilterButton
+              filters={filters}
+              onChange={update}
+              found={data && !isPlaceholderData ? data.total_dishes : null}
+            />
+            <CuisineTabs value={filters.cuisine} onChange={(cuisine) => update({ cuisine })} />
+          </div>
 
-      {error ? (
-        <Notice
-          title="We could not load restaurants"
-          action={<Button onClick={() => refetch()}>Try again</Button>}
-        >
-          {error.message}
-        </Notice>
-      ) : isPending ? (
-        <div className="mt-6 grid gap-x-10 xl:grid-cols-2">
-          {["a", "b", "c", "d", "e", "f"].map((key) => (
-            <DishRowSkeleton key={key} />
-          ))}
-        </div>
-      ) : (
-        <div className={cn("transition-opacity", isPlaceholderData && "opacity-60")}>
-          <ResultSummary result={data} />
-          {data.restaurants.length === 0 ? (
+          {error ? (
             <Notice
-              title="Nothing here fits"
-              action={<Button onClick={() => update(NO_FILTERS)}>Clear search and filters</Button>}
+              title="We could not load restaurants"
+              action={<Button onClick={() => refetch()}>Try again</Button>}
             >
-              No open restaurant in {data.city} has a dish that meets all of this. Your food rules
-              stay on either way.
+              {error.message}
             </Notice>
+          ) : isPending || !results ? (
+            <ExploreSkeleton />
           ) : (
-            data.restaurants.map((restaurant) => (
-              <section key={restaurant.restaurant_id} className="border-line border-t pt-6 pb-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <h2 className="text-2xl">
-                    <Link
-                      href={`/explore/${restaurant.restaurant_id}`}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {restaurant.name}
-                    </Link>
-                  </h2>
-                  <p className="numeric text-ink-soft">
-                    {restaurant.cuisine} · rated {restaurant.rating} · {restaurant.travel_minutes}{" "}
-                    min away
-                  </p>
-                </div>
-                <ul className="grid gap-x-10 xl:grid-cols-2">
-                  {restaurant.dishes.slice(0, 2).map((dish) => (
-                    <TicketDish key={dish.dish_id} dish={dish} avoid={data.applied.allergens} />
-                  ))}
-                </ul>
-                <Link
-                  href={`/explore/${restaurant.restaurant_id}`}
-                  className="-ml-2 mb-3 inline-flex min-h-9 items-center gap-1 rounded-control px-2 font-semibold text-leaf-800 hover:bg-leaf-100"
+            <div
+              className={cn(
+                "transition-opacity",
+                (isPlaceholderData || results !== data) && "opacity-60",
+              )}
+            >
+              <ResultSummary result={results} />
+              {results.restaurants.length === 0 ? (
+                <Notice
+                  title="Nothing here fits"
+                  action={
+                    <Button onClick={() => update(NO_FILTERS)}>Clear search and filters</Button>
+                  }
                 >
-                  {restaurant.match_count > 2
-                    ? `${restaurant.match_count - 2} more like this, and the full menu`
-                    : "Full menu"}
-                  <ChevronRight aria-hidden size={17} />
-                </Link>
-              </section>
-            ))
+                  No open restaurant in {results.city} has a dish that meets all of this. Your food
+                  rules stay on either way.
+                </Notice>
+              ) : (
+                <Restaurants result={results} />
+              )}
+            </div>
           )}
-          {data.restaurants.length > 0 && <PhotoNote />}
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
+
+const Restaurants = memo(function Restaurants({ result }: { result: SearchResult }) {
+  const list = useTicketList();
+  // A kitchen lists one dish several times. Here each dish appears once, with its versions.
+  const found = useMemo(
+    () =>
+      result.restaurants.map((restaurant) => ({
+        restaurant,
+        dishes: groupVersions(restaurant.dishes),
+      })),
+    [result],
+  );
+  // A search for "dosa" leaves a dish or two in each place. A row of cards would be mostly empty.
+  const narrow = found.every(({ dishes }) => dishes.length <= 2);
+  return (
+    <>
+      {found.map(({ restaurant, dishes }) => (
+        <RestaurantResult
+          key={restaurant.restaurant_id}
+          restaurant={restaurant}
+          dishes={dishes}
+          avoid={result.applied.allergens}
+          list={list}
+          asRows={narrow}
+        />
+      ))}
+      <PhotoNote />
+    </>
+  );
+});
+
+const RestaurantResult = memo(function RestaurantResult({
+  restaurant,
+  dishes,
+  avoid,
+  list,
+  asRows,
+}: {
+  restaurant: SearchResult["restaurants"][number];
+  dishes: DishVersions[];
+  avoid: readonly Allergen[];
+  list: DishList;
+  asRows: boolean;
+}) {
+  const { restaurant_id, name } = restaurant;
+  const rail = useRail(dishes.length);
+  const [notes, setNotes] = useState<HTMLElement | null>(null);
+  return (
+    // Off screen, the browser skips the work of laying it out. That also cuts off whatever reaches
+    // outside the section, so the section itself is as wide as the row that runs to the edge.
+    <section className="-mx-4 px-4 [contain-intrinsic-size:auto_27rem] [content-visibility:auto] sm:-mx-1 sm:px-1">
+      <div className="border-line border-t pt-5 pb-4">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl">
+              <Link
+                href={`/explore/${restaurant_id}`}
+                className="underline-offset-4 hover:underline"
+              >
+                {name}
+              </Link>
+            </h2>
+            <p className="numeric mt-1 text-ink-soft">
+              {restaurant.cuisine} · rated {restaurant.rating} · {restaurant.travel_minutes} min
+              away
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-4">
+            <Link
+              href={`/explore/${restaurant_id}`}
+              className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-control px-2 font-semibold text-leaf-800 hover:bg-leaf-100"
+            >
+              Full menu<span className="sr-only"> of {name}</span>
+              <ChevronRight aria-hidden size={17} />
+            </Link>
+            {!asRows && <RailArrows rail={rail} name={name} />}
+          </div>
+        </div>
+        {asRows ? (
+          <ul className="-my-3">
+            {dishes.map((dish) => (
+              <DishRow key={dish.versions[0].dish_id} dish={dish} avoid={avoid} list={list} />
+            ))}
+          </ul>
+        ) : (
+          <>
+            <Rail rail={rail}>
+              {dishes.map((dish) => (
+                <DishCard
+                  key={dish.versions[0].dish_id}
+                  dish={dish}
+                  avoid={avoid}
+                  list={list}
+                  notes={notes}
+                />
+              ))}
+            </Rail>
+            <div ref={setNotes} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+});
+
+function ExploreSkeleton() {
+  return (
+    <div className="mt-6 space-y-9 overflow-hidden">
+      {["a", "b", "c"].map((restaurant) => (
+        <div key={restaurant}>
+          <Skeleton className="h-7 w-56" />
+          <div className="mt-4 flex gap-3 sm:gap-4">
+            {["a", "b", "c", "d"].map((dish) => (
+              <DishCardSkeleton key={dish} />
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -154,7 +255,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
     return () => clearTimeout(timer);
   });
   return (
-    <div className="relative mt-4 max-w-2xl">
+    <div className="relative min-w-0 flex-1">
       <label htmlFor={id} className="sr-only">
         Search dishes and restaurants
       </label>
@@ -178,10 +279,9 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
 
 function CuisineTabs({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    // A fieldset will not shrink below its content unless told to, so min-w-0 is what lets it scroll.
-    <fieldset className="-mx-4 mt-4 flex min-w-0 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+    <fieldset className="flex shrink-0 gap-2">
       <legend className="sr-only">Cuisine</legend>
-      {["", ...CUISINES].map((cuisine) => (
+      {CUISINE_OPTIONS.map(([cuisine, text]) => (
         <button
           key={cuisine}
           type="button"
@@ -194,36 +294,27 @@ function CuisineTabs({ value, onChange }: { value: string; onChange: (value: str
               : "border-line-strong bg-surface hover:border-leaf-700 hover:bg-leaf-50",
           )}
         >
-          {cuisine || "All food"}
+          {text}
         </button>
       ))}
     </fieldset>
   );
 }
 
-function Choice({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly (readonly [string, string])[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
+/** Beside the search box on wide screens. On narrower ones it is in the filter sheet. */
+function SortBy({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <label>
-      <span className="sr-only">{label}</span>
+    <label className="hidden shrink-0 xl:block">
+      <span className="sr-only">Sort by</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
-          "min-h-10 rounded-control border bg-surface pr-2 pl-3 font-medium",
+          "h-13 rounded-control border bg-surface pr-2 pl-3.5 font-medium",
           value ? "border-leaf-700 bg-leaf-50 text-leaf-900" : "border-line-strong",
         )}
       >
-        {options.map(([option, text]) => (
+        {SORT_OPTIONS.map(([option, text]) => (
           <option key={option} value={option}>
             {text}
           </option>
@@ -246,7 +337,7 @@ function ResultSummary({ result }: { result: SearchResult }) {
     <div className="mt-6 mb-5 text-ink-soft" aria-live="polite">
       <p>
         <span className="numeric font-semibold text-ink">
-          {total_dishes} {total_dishes === 1 ? "dish" : "dishes"} at {total_restaurants}{" "}
+          {total_dishes} menu {total_dishes === 1 ? "item" : "items"} at {total_restaurants}{" "}
           {total_restaurants === 1 ? "restaurant" : "restaurants"}
         </span>{" "}
         you can order.

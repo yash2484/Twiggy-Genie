@@ -12,7 +12,8 @@ export function sameDishes(one: readonly Line[], other: readonly Line[]): boolea
   return fingerprint(one) === fingerprint(other);
 }
 
-const fingerprint = (lines: readonly Line[]) =>
+/** Which dishes and how many, as text, to tell whether anything changed. */
+export const fingerprint = (lines: readonly Line[]) =>
   lines
     .map(({ dish_id, quantity }) => `${dish_id}x${quantity}`)
     .sort()

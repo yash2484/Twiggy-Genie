@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { ApiError, api } from "@/client/api";
+import { fingerprint } from "@/client/same-dishes";
 import { type PickDish, useJoinedGroup } from "@/client/use-joined-group";
 import { type JoinedGroup, MAX_FRIEND_NAME } from "@/contract/group";
-import type { Dish, OrderStatus } from "@/contract/tools";
+import type { OrderStatus } from "@/contract/tools";
 import type { Allergen } from "@/domain/allergens";
-import type { AddDish } from "../food/add-control";
-import { DishRow } from "../food/dish-row";
+import type { DishList, Refusal } from "../food/add-control";
 import { MenuBody, MenuSkeleton } from "../food/menu-body";
 import { Dock } from "../shell/dock";
 import { TicketAside } from "../shell/ticket-dock";
@@ -92,15 +92,8 @@ export function GroupOrder({
               }
               dishes={group.dishes}
               warnings={group.warnings}
-              renderDish={(dish) => (
-                <PickedDish
-                  key={dish.dish_id}
-                  dish={dish}
-                  avoid={allergens}
-                  group={group}
-                  pick={pick}
-                />
-              )}
+              avoid={allergens}
+              list={friendList(group, pick)}
             />
           ) : (
             <Notice title={`${host.start} has not chosen a restaurant yet`}>
@@ -135,42 +128,22 @@ function orderedTitle(status: OrderStatus | undefined): string {
   return "The order is placed";
 }
 
-/** Adds to the friend's own list. Refusals here have no way around them, only a reason. */
-function usePick(dish: Dish, group: JoinedGroup, pick: PickDish): AddDish {
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const quantity = group.mine.find((item) => item.dish_id === dish.dish_id)?.quantity ?? 0;
+/** The friend's own picks. Refusals here have no way around them, only a reason. */
+function friendList(group: JoinedGroup, pick: PickDish): DishList {
+  const quantityOf = (dishId: string) =>
+    group.mine.find((item) => item.dish_id === dishId)?.quantity ?? 0;
 
-  async function setQuantity(next: number) {
-    setPending(true);
-    setMessage(null);
-    const refusal = await pick({ dish_id: dish.dish_id, quantity: next });
-    setPending(false);
-    setMessage(refusal?.message ?? null);
+  async function setQuantity(dishId: string, quantity: number): Promise<Refusal | null> {
+    const refusal = await pick({ dish_id: dishId, quantity });
+    return refusal && { message: refusal.message, wayForward: null };
   }
 
   return {
-    quantity,
-    pending,
-    refusal: message === null ? null : { message, wayForward: null },
-    add: () => setQuantity(quantity + 1),
+    contents: fingerprint(group.mine),
+    quantityOf,
+    addOne: (dishId) => setQuantity(dishId, quantityOf(dishId) + 1),
     setQuantity,
-    dismiss: () => setMessage(null),
   };
-}
-
-function PickedDish({
-  dish,
-  avoid,
-  group,
-  pick,
-}: {
-  dish: Dish;
-  avoid: readonly Allergen[];
-  group: JoinedGroup;
-  pick: PickDish;
-}) {
-  return <DishRow dish={dish} avoid={avoid} add={usePick(dish, group, pick)} />;
 }
 
 function NameForm({
