@@ -92,12 +92,24 @@ Known, not fixed, from the fifth review. In each case the order question still s
 - After a question about one dish's price, "i can only go up to 400" and "set my limit to 400" count as a price for a dish, not for the ticket.
 - After "a dessert under 150", "i can go up to 200" does not replace the 150, so Genie asks once more.
 
+### The live site
+
+https://twiggy-genie-silk-alpha.vercel.app runs on Vercel with a Neon database in Singapore. Yash made both. With Yash's agreement the orchestrator loaded the catalogue and the test logins, and redeployed `574e259` so that it could reach the database.
+
+| Check against the live site, `574e259`, without the model | Result                                                               |
+| --------------------------------------------------------- | -------------------------------------------------------------------- |
+| `/api/health`                                             | 200, 120 restaurants and 3,000 dishes                                |
+| Black-box suite, in three parts                           | 329 passed                                                           |
+| MCP Inspector, a real MCP client                          | Connected, exactly eight tools, and a search answered                |
+| Browser: test login, add, quote, order                    | Worked, with no failed request                                       |
+| Browser: guest at 390 px                                  | Worked, and nothing is wider than the screen                         |
+| Rate limit on new users                                   | Not on yet: 75 quick requests, none refused. Yash is adding the rule |
+
 Next, in this order:
 
-1. Merge the pull request for `fix/ticket-over-budget`, with Yash's agreement.
-2. A database on Neon, made by Yash. The Vercel project, the Genie key and the deployment wait for him too.
-3. All 40 evals against the live link before submitting, about 60 cents, with his approval.
-4. Yash's read of the new "How AI was used" in the README. It now credits Yash's part, and corrects who planned the project: GPT-6.3 Astra did, not Claude.
+1. All 40 evals against the live site, after `fix/ticket-over-budget` is merged and deployed. Yash has agreed to the cost.
+2. The README. Yash wants to write part of it, so it is not in this pull request. A draft is on the local branch `docs/readme-draft`. It needs the live link, the AI usage log and the latest eval numbers.
+3. Check the rate limit again once the rule is published.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
