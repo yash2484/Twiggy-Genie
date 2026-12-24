@@ -4,38 +4,61 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                        |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                 |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                    |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment             |
-| 3. Genie                          | **INCONCLUSIVE**  | Runs well on Sonnet 5.6. The fixes since then need a non-author review |
-| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                               |
+| Phase                             | Gate              | What is missing                                                                                                       |
+| --------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                                                                |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                                                                   |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                                                            |
+| 3. Genie                          | **INCONCLUSIVE**  | A non-author review passed the answers about the ticket at `27aba4c`. The last fixes have not run with the real model |
+| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                                                                              |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
 ## 24 Dec 2026: Genie remembers what it asked about
 
-On `fix/first-real-model-run`, local only. Yash found it by using the app: "add one of each" under 400 added one dish, and "its alright, add one of each" added nothing. [Decision 8](docs/adr/0008-genie-remembers-what-it-asked-about.md) has the chat, the causes and the design.
+On `fix/first-real-model-run`. Yash found it by using the app: "add one of each" under 400 added one dish, and "its alright, add one of each" added nothing. [Decision 8](docs/adr/0008-genie-remembers-what-it-asked-about.md) has the chat, the causes and the design.
 
-Built in three parts by an Opus 5.6 and two Sonnet 5.6 agents, then joined by the orchestrator, who also closed three gaps: a refused dish was forgotten when Genie ended on its own question, "yes, and a coke too" relied on the model to add the agreed dish, and "yes, empty it" was not read as a yes.
+Built in three parts by an Opus 5.6 and two Sonnet 5.6 agents, then joined by the orchestrator.
 
-| Check, by the author                         | Result       |
-| -------------------------------------------- | ------------ |
-| Unit and database tests                      | 1,052 passed |
-| Black-box suite against the production build | 329 passed   |
-| Lint, types, build                           | Pass         |
-| The same chat with the real model            | **Not run**  |
-| Review by someone who did not write it       | **Not done** |
+| Check                                                    | Revision  | Result                                                                                                                 |
+| -------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Seven chats with the real model, Yash's own first        | `f0a69be` | His chat works. No rule broken in 26 messages. "Yes, and something sweet too" asked the same question again, now fixed |
+| First review, by an Opus 5.6 agent that wrote none of it | `f0a69be` | **FAIL**, six problems, listed below                                                                                   |
+| Second review, by another agent                          | `06381bc` | **FAIL**. All six fixed, but "go ahead and add the lassi" now asked the same question again                            |
+| Third review, by another agent                           | `ed912f0` | **FAIL**. That was fixed, but five wordings did harm, such as "no budget" counting as a yes                            |
+| Fourth review, by another agent                          | `d28f990` | **FAIL**. Those five were fixed, but "my limit is 400" let the ticket reach ₹522                                       |
+| Fifth review, by another agent                           | `27aba4c` | **PASS**. "My limit is 400" now asks about ₹522, and no reply on the list stopped working                              |
+| Unit and database tests                                  | `27aba4c` | 1,242 passed                                                                                                           |
+| Black-box suite against the production build             | `27aba4c` | 329 passed                                                                                                             |
+| Lint, types, build                                       | `27aba4c` | Pass                                                                                                                   |
+| The fixes with the real model                            | -         | **Not run**. It costs API credit, so it waits for Yash                                                                 |
+
+What the first review found. None of it placed an order without a yes or passed a diet or allergy rule.
+
+1. After "Add both anyway?", "ok add a lighter one" and "yes, add the salad" added both dishes.
+2. "Add it too" could empty a ticket.
+3. "Make it 1100" and "my limit is 1100 now" did not change the limit, so the same question came back.
+4. A limit for a meal outlived an order placed with the ticket's button.
+5. The question named the old limit.
+6. A yes about one dish's price also passed the profile budget.
+
+The cause of 1 and 6 was the design: a yes that asked for more lifted the limit for the whole turn. Now code adds exactly what was agreed, and the model does the rest under the usual limits.
+
+The second and third reviews showed that fixing one sentence at a time does not end. The author then read about 74,000 generated replies with the code, without a model. Of 41,449 ways to agree to some or all of the dishes, in English and Hinglish, none adds a dish the reply left out, and 387 cost one more question. Of 32,200 refusals and conditions, 54 count as a yes, and those ask for one more dish with a price of its own. Small versions of these are in the tests.
+
+The replay cost $0.30, against an estimate of $0.20. API spend so far is about $4.36 of $7.82.
+
+Known, not fixed, from the fifth review. In each case the order question still shows the full total, and nothing is ordered without a yes.
+
+- After a question about one dish's price, "i can only go up to 400" and "set my limit to 400" count as a price for a dish, not for the ticket.
+- After "a dessert under 150", "i can go up to 200" does not replace the 150, so Genie asks once more.
 
 Next, in this order:
 
-1. A review by a non-author, limited to this change.
-2. Seven short chats with the real model, about 20 cents. Yash's own chat is the first.
-3. Start the app locally for Yash.
-4. With Yash's agreement: push, open the PR, merge.
-
-The eval results in the README are from before this change. Run all 40 again before submitting.
+1. Merge, with Yash's agreement, once CI passes.
+2. Start the app locally for Yash.
+3. A database on Neon, made by Yash. The Vercel project, the Genie key and the deployment wait for him too.
+4. All 40 evals again before submitting, about 55 cents, with his approval. The results in the README are from before this change.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
