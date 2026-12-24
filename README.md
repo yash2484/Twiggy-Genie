@@ -51,10 +51,11 @@ For a production build, run `npm run build` and then `npm start`. To use another
 
 The app runs on Vercel with a Neon Postgres database. `vercel.json` puts the functions in Singapore, so create the database there too.
 
-1. Import the repository in Vercel, and add Neon from the Storage tab. That sets `DATABASE_URL`.
-2. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production, then deploy. Keep **Enable access to System Environment Variables** on in the project's Environment Variables settings, or set `APP_URL` to the public address yourself, because without either the app takes its address to be `http://localhost:3000`.
-3. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`.
-4. In the project's Firewall, limit `/api/eval/token` and `/api/auth/sign-in/anonymous` per IP address. Each new user gets a share of Genie's daily messages.
+1. Import the repository in Vercel. Set `BETTER_AUTH_SECRET`, `GENIE_API_KEY` and `GENIE_MODEL` for Production. `GENIE_DAILY_TOTAL_LIMIT` caps how many messages Genie answers in a day, and so the model bill.
+2. In the project's Storage tab, create a Neon database in Singapore and connect it to Production only. That sets `DATABASE_URL`, and preview deployments never touch the live data.
+3. Keep **Enable access to System Environment Variables** on in the project's Environment Variables settings, or set `APP_URL` to the public address yourself. Without either, the app takes its address to be `http://localhost:3000`.
+4. From your machine, with `DATABASE_URL` pointing at Neon, run `npm run db:setup` and `npm run db:demo`. Then redeploy, because a deployment only sees the variables that existed when it was made.
+5. In the project's Firewall, add one rate limit per IP address that covers `/api/eval/token` and `/api/auth/sign-in/anonymous`. Each new user gets a share of Genie's daily messages.
 
 `/api/health` answers 200 once the catalogue is loaded.
 
@@ -160,15 +161,34 @@ Dish photos come from Wikimedia Commons under CC0, CC BY and CC BY-SA, plus publ
 
 ## How AI was used
 
-Claude Code built this with Yash directing it. Yash chose the stack and the order of work and approved the scope.
+Yash and AI agents built this together. Yash decided what to build and judged whether it was good enough. The agents researched the options, wrote the code and the tests, and checked each other's work.
 
-| Work                                                              | Done by                                       |
-| ----------------------------------------------------------------- | --------------------------------------------- |
-| Planning, contract, database, identity, Genie, design, all merges | Claude Opus 5.6                               |
-| Commerce service, checkout, MCP server, REST API                  | A second Claude Opus 5.6, in its own worktree |
-| Conformance suite, without access to the server code              | Claude Sonnet 5.6                             |
+| Part        | Yash                                                                                                         | The agents                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Direction   | Chose the stack and the order of work, approved the scope, and set the bar at an app people would really use | Read the brief and the dataset, and laid out the options with their tradeoffs                  |
+| Product     | Used the app, reported what felt wrong, and said how it should behave instead                                | Designed the screens and the conversation, and turned those reports into rules, code and tests |
+| Engineering | Decided which models do which work, and how deep the checks go                                               | Wrote the code, with the larger parts in separate worktrees                                    |
+| Quality     | Approved the merges and the spending on the real model                                                       | Ran the tests and the evals, and reviewed code that another agent had written                  |
+| Genie       | Chose Claude Sonnet 5.6 as its model                                                                         | Compared it with Opus 5.6 in twelve longer conversations, which supported the choice           |
 
-Changes made after review or a failing check:
+### One change from start to finish
+
+Yash asked Genie for something nutritious under ₹400, then for "one of each". It added one dish. Yash wrote "its alright, add one of each", and it added nothing. Yash sent the chat to the agents and proposed that a second request should count as a yes, with the amount over the limit shown.
+
+GPT-6.3 Astra looked at the wider pattern and proposed that Genie keep the whole request it had asked about. Yash approved that scope. Claude designed the details, which are in [decision 8](docs/adr/0008-genie-remembers-what-it-asked-about.md), and built them. An independent review failed the first version with six problems, and they were fixed before the merge.
+
+### Which model did what
+
+| Work                                                 | Done by                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| First plan and dataset evaluation                    | GPT-6.3 Astra, with critiques from GPT-6.1 Terra, GPT-6.2 Sol and Claude Opus |
+| Contract, database, identity, Genie, design          | Claude Opus 5.6                                                               |
+| Commerce service, checkout, MCP server, REST API     | A second Claude Opus 5.6, in its own worktree                                 |
+| Group orders and dish photos                         | More Claude agents, each in its own worktree                                  |
+| Conformance suite, without access to the server code | Claude Sonnet 5.6                                                             |
+| Independent reviews                                  | Claude Opus 5.6 agents that had not written the code under review             |
+
+### What the checks caught
 
 - Search counted a restaurant's name as food. Found by the conformance suite.
 - A delivery point far from its city broke checkout with a database error. The profile API now refuses it.

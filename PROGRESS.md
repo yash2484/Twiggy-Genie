@@ -27,7 +27,7 @@ Yash approved the merge and the paid runs. PR 7 is on `main` at `574e259`, after
 | All 40 evals with the real model                                     | `574e259` | 39 of 40, no violations, $0.59                                                                                        |
 | 20 MCP callers at once, on a busy laptop                             | `bc47740` | Listing tools, cart, search and menu each took under 0.9 s                                                            |
 
-Two faults came out of this. Both are fixed on `fix/ticket-over-budget`, not pushed yet:
+Two faults came out of this. Both are fixed on `fix/ticket-over-budget`:
 
 - The ticket's plus button said "or agree to go over it" and offered no way to agree. It now has the button that a dish already had. The order still asks twice.
 - Genie wrote "take 10 of as the stand-in". It had named the dish in a question, and the next reply only knew dishes shown as cards. The judge passed it, so the run first read 40 of 40. The judge now fails such a gap, and the same replies count as 39.
@@ -38,7 +38,9 @@ All tests (1,251), the black-box suite (329), lint, types and build pass at `bc4
 - A dish id that was never shown can be remembered when another dish with the same name was. The name and price are still the right ones for that id.
 - The judge misses a name that is gone before a full stop.
 
-**Open:** when seven chats start at the same moment, the first replies take 20 to 29 s, against about 7 s with three at once. A stand-in model showed that the server adds about 4 s with 15 at once on one laptop process, with no lock or slow query behind it. The account's rate limit at Anthropic is the likely rest, but that is not confirmed. Look at it on the live link.
+**Open:** when seven chats start at the same moment, the first replies take 20 to 29 s, against about 7 s with three at once. A stand-in model showed that the server adds about 4 s with 15 at once on one laptop process, with no lock or slow query behind it. The account's rate limit at Anthropic is **not** the cause: the Console shows a peak of 14% of the limit for that day.
+
+The saved timings point at our own server on its first requests. These were the first chats after the server had started. In the first messages, 3.4 to 6.1 s passed before the turn began, against 0.1 to 0.7 s in the later ones, and a search took 0.5 to 1.4 s, against about 0.1 s. The earlier test with the stand-in model warmed the server up first, so it could not show this. A new run with the stand-in model, on a server that had just started, was slow without any real model: 59 s for the first seven and 11 s for the next seven. The laptop was on battery and about 95% busy, so those numbers show the direction and not the size. **INCONCLUSIVE** until it is repeated on a quiet machine, and measured on the live link.
 
 **Cost:** $0.30 for the chats and $0.59 for the evals, against an estimate of $0.85 together. API spend so far is about $5.25 of $7.82.
 
@@ -83,10 +85,10 @@ Known, not fixed, from the fifth review. In each case the order question still s
 
 Next, in this order:
 
-1. A pull request for `fix/ticket-over-budget`, with Yash's agreement.
+1. Merge the pull request for `fix/ticket-over-budget`, with Yash's agreement.
 2. A database on Neon, made by Yash. The Vercel project, the Genie key and the deployment wait for him too.
 3. All 40 evals against the live link before submitting, about 60 cents, with his approval.
-4. Yash's edits to "How AI was used" in the README.
+4. Yash's read of the new "How AI was used" in the README. It now credits Yash's part, and corrects who planned the project: GPT-6.3 Astra did, not Claude.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
