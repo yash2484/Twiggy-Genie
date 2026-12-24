@@ -107,6 +107,32 @@ describe("REST with a bearer token", () => {
     }
   });
 
+  it("sends the website every matching dish on request, and everyone else the best five", async () => {
+    const auth = bearer((await newUser(db, { diet: "veg", allergens: ["peanut"] })).token);
+    const read = async (query: string) =>
+      toolContract.search_restaurants.output.parse(
+        await (await search(get(`/api/restaurants?limit=20&max_price=300${query}`, auth))).json(),
+      );
+    const [five, all] = [await read(""), await read("&dishes=all")];
+    expect(five.restaurants.length).toBeGreaterThan(0);
+    expect(five.restaurants.some((restaurant) => restaurant.match_count > 5)).toBe(true);
+
+    // Only the length of each list changes. What matches, and in what order, does not.
+    const cut = all.restaurants.map((restaurant) => ({
+      ...restaurant,
+      dishes: restaurant.dishes.slice(0, 5),
+    }));
+    expect({ ...all, restaurants: cut }).toEqual(five);
+    for (const restaurant of all.restaurants) {
+      expect(restaurant.dishes).toHaveLength(restaurant.match_count);
+      for (const dish of restaurant.dishes) {
+        expect(dish).toMatchObject({ veg_type: "veg", orderable: true });
+        expect(dish.allergens).not.toContain("peanut");
+        expect(dish.price).toBeLessThanOrEqual(300);
+      }
+    }
+  });
+
   it("refuses text the database cannot store, and bodies no honest client sends", async () => {
     const auth = bearer((await newUser(db)).token);
     for (const dish_id of ["D\u00000001", "D".repeat(1000)]) {

@@ -5,13 +5,14 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/client/api";
 import { useProfile } from "@/client/profile-context";
-import { TicketDish } from "../food/dish-row";
+import { useTicketList } from "../food/add-control";
 import { MenuBody, MenuSkeleton } from "../food/menu-body";
 import { Button, buttonClass } from "../ui/button";
 import { Notice } from "../ui/notice";
 
 export function Menu({ restaurantId }: { restaurantId: string }) {
   const profile = useProfile();
+  const list = useTicketList();
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ["menu", restaurantId],
     queryFn: () => api.menu(restaurantId),
@@ -52,9 +53,8 @@ export function Menu({ restaurantId }: { restaurantId: string }) {
         away={`${data.restaurant.travel_minutes} min away`}
         dishes={data.dishes}
         warnings={data.warnings}
-        renderDish={(dish) => (
-          <TicketDish key={dish.dish_id} dish={dish} avoid={profile.allergens} />
-        )}
+        avoid={profile.allergens}
+        list={list}
       />
     </div>
   );

@@ -14,6 +14,24 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
+## 25 Dec 2026: Explore and menus, on `feat/explore-groups-and-rail`
+
+Yash asked for a review of the live frontend, then approved two of its five suggestions. Nothing is pushed yet.
+
+- **Repeated dishes are grouped.** Every restaurant lists 25 dishes, but a median of 6 different ones (4 to 8). Of 696 groups in the dataset, none mixes diet, allergens or Jain status, and the code would keep such a pair apart. Friends in a group order see the same menu.
+- **Filters are a panel on wide screens and a sheet on narrower ones.** Each restaurant's dishes scroll sideways.
+- **The eight tools have not changed.** The website asks for every matching dish with `dishes=all`. The search tool still returns five.
+- Found on the way: a filter showed as chosen only after a trip to the server. It now shows at once.
+
+| Author's check                                                                            | Result                                                                                  |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| All tests, black-box suite against the production build, lint, types, build               | 1,264 and 329 passed, the rest pass                                                     |
+| Explore at seven widths, 320 to 1440 px                                                   | No sideways overflow                                                                    |
+| Picking a version, a refusal, filters by keyboard, a friend's picks, Genie's cards        | Work. Genie's reply was a stand-in, so no credit was used                               |
+| A filter tap on the production build, on a busy laptop, then with the processor slowed 4x | Shows in 9 to 33 ms, then 82 to 422 ms. The full list takes 0.5 s, then 3.2 s to redraw |
+
+**Not done:** an independent review, a real phone, and a screen reader.
+
 ## 24 Dec 2026, evening: PR 7 merged and run with the real model
 
 Yash approved the merge and the paid runs. PR 7 is on `main` at `574e259`, after CI passed on `d0e98e8`.

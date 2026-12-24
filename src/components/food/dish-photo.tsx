@@ -15,10 +15,13 @@ export const hasPhoto = (name: string) => baseDishName(name) in FILES;
 export function DishPhoto({
   name,
   muted,
+  sizes = "144px",
   className,
 }: {
   name: string;
   muted?: boolean;
+  /** How wide it is drawn, for the browser to pick a file. */
+  sizes?: string;
   className?: string;
 }) {
   const photo = FILES[baseDishName(name)];
@@ -30,7 +33,7 @@ export function DishPhoto({
           src={`/dishes/${photo.file}`}
           alt=""
           fill
-          sizes="144px"
+          sizes={sizes}
           // Also hears of a photo that failed before React was ready: next/image then asks again.
           onError={() => setFailed(true)}
           className={cn("object-cover", muted && "opacity-55 grayscale")}

@@ -21,6 +21,14 @@ export const CUISINES = [
   "Desserts",
 ] as const;
 
+/** Value in the URL, then what the page calls it. An empty value is no filter. */
+export type Options = readonly (readonly [string, string])[];
+
+export const CUISINE_OPTIONS: Options = [
+  ["", "All food"],
+  ...CUISINES.map((cuisine) => [cuisine, cuisine] as const),
+];
+
 export const PRICE_OPTIONS = [
   ["", "Any price"],
   ["150", "Up to ₹150"],
@@ -62,6 +70,13 @@ export function readFilters(params: URLSearchParams): ExploreFilters {
 export function writeFilters(filters: ExploreFilters): string {
   const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ""));
   return params.toString();
+}
+
+/** How many of these filters differ from their cleared value. */
+export function howManySet(filters: ExploreFilters, cleared: Partial<ExploreFilters>): number {
+  return Object.entries(cleared).filter(
+    ([key, value]) => filters[key as keyof ExploreFilters] !== value,
+  ).length;
 }
 
 const positive = (value: string) => {

@@ -61,8 +61,9 @@ function toQuery(filters: SearchFilters): string {
 }
 
 export const api = {
+  /** Every matching dish, so the page can show the versions of one dish together. */
   search: (filters: SearchFilters) =>
-    request<ToolOutput<"search_restaurants">>(`/api/restaurants?${toQuery(filters)}`),
+    request<ToolOutput<"search_restaurants">>(`/api/restaurants?dishes=all&${toQuery(filters)}`),
   menu: (restaurantId: string) =>
     request<ToolOutput<"get_menu">>(`/api/restaurants/${restaurantId}/menu`),
   cart: () => request<Cart>("/api/cart"),

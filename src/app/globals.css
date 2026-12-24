@@ -108,6 +108,10 @@
     outline: 2px solid var(--color-leaf-700);
     outline-offset: 2px;
   }
+  /* Only the open sheet scrolls, not the page behind it. */
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
   ::selection {
     background: var(--color-leaf-200);
     color: var(--color-leaf-950);

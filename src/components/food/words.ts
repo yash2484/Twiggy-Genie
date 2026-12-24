@@ -8,7 +8,12 @@ export function spiceWord(level: number): string {
   return SPICE_WORDS[level] ?? "Not spicy";
 }
 
-/** "Paneer Biryani (Large)" is a "Paneer Biryani" for the purposes of a photo. */
+/** What tells one version of a dish from another, next to its price. */
+export function dishFacts(dish: Dish): string {
+  return `${dish.eta_minutes} min · ${spiceWord(dish.spice_level)} · rated ${dish.rating}`;
+}
+
+/** "Paneer Biryani (Large)" is a "Paneer Biryani" whatever its size. */
 export function baseDishName(name: string): string {
   return name.replace(/\s*\((?:Regular|Large|Special|Combo)\)$/, "");
 }
