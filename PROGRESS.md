@@ -94,7 +94,7 @@ Known, not fixed, from the fifth review. In each case the order question still s
 
 ### The live site
 
-https://twiggy-genie-silk-alpha.vercel.app runs on Vercel with a Neon database in Singapore. Yash made both. With Yash's agreement the orchestrator loaded the catalogue and the test logins, and redeployed `574e259` so that it could reach the database.
+https://ask-twiggy-genie.vercel.app runs on Vercel with a Neon database in Singapore. Yash made both. With Yash's agreement the orchestrator loaded the catalogue and the test logins, and redeployed `574e259` so that it could reach the database. The checks below ran on its first address, twiggy-genie-silk-alpha.vercel.app, which now redirects to this one.
 
 | Check against the live site, `574e259`, without the model | Result                                                                                                                 |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

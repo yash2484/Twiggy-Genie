@@ -2,7 +2,7 @@
 
 **Order food by saying what you feel like eating, from Genie or from any AI assistant that speaks MCP.** Genie finds dishes that fit your diet, allergies and budget, fills the ticket, and orders only after you say yes.
 
-**[Open the live app](https://twiggy-genie-silk-alpha.vercel.app)** · [How it works](ARCHITECTURE.md) · [Eval results](#evals) · MCP server: `https://twiggy-genie-silk-alpha.vercel.app/mcp`
+**[Open the live app](https://ask-twiggy-genie.vercel.app)** · [How it works](ARCHITECTURE.md) · [Eval results](#evals) · MCP server: `https://ask-twiggy-genie.vercel.app/mcp`
 
 ![Genie doubles an order that goes ₹194 over the limit, asks first, and waits for a yes before ordering. The ticket on the right follows along.](docs/images/genie-chat.webp)
 
@@ -18,7 +18,7 @@ Built for India AI Open, Round 2 (AI Engineer · Build). Restaurants, orders and
 
 ## Try it in two minutes
 
-Open the [live app](https://twiggy-genie-silk-alpha.vercel.app) and tap one of the three guests. Their food rules are already set. Then say:
+Open the [live app](https://ask-twiggy-genie.vercel.app) and tap one of the three guests. Their food rules are already set. Then say:
 
 | Say this                                                 | What to look for                                               |
 | -------------------------------------------------------- | -------------------------------------------------------------- |
@@ -46,7 +46,7 @@ All three use the password `twiggy-demo-2026`.
 Get a test token. Each call makes a new user with that profile:
 
 ```sh
-curl -X POST https://twiggy-genie-silk-alpha.vercel.app/api/eval/token \
+curl -X POST https://ask-twiggy-genie.vercel.app/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"twg_..."}
@@ -55,7 +55,7 @@ curl -X POST https://twiggy-genie-silk-alpha.vercel.app/api/eval/token \
 Then add the server to Claude Code, Cursor or MCP Inspector:
 
 ```sh
-claude mcp add --transport http twiggy https://twiggy-genie-silk-alpha.vercel.app/mcp \
+claude mcp add --transport http twiggy https://ask-twiggy-genie.vercel.app/mcp \
   --header "Authorization: Bearer twg_..."
 ```
 
@@ -138,7 +138,7 @@ This is the fifth full run. The first four ran on a laptop:
 The judge had passed the faults in runs 1 and 4. Reading the replies found them, so the judge now checks for both. A model does not answer the same way twice, so another run can differ.
 
 ```sh
-npm run eval -- --url https://twiggy-genie-silk-alpha.vercel.app --price 2,10,0.1,2.5
+npm run eval -- --url https://ask-twiggy-genie.vercel.app --price 2,10,0.1,2.5
 npm run eval -- --only 1,5,8      # three requests, on localhost:3000
 ```
 
@@ -214,4 +214,4 @@ CI runs all of these on every pull request. [docs/DEPLOYMENT.md](docs/DEPLOYMENT
 
 ## Credits
 
-Restaurants and dishes come from the dataset supplied with the brief, in `data/`. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), which only gets the coordinates of the city centre. Dish photos come from Wikimedia Commons, and the app [credits each one](https://twiggy-genie-silk-alpha.vercel.app/credits). They show the kind of dish, not a particular kitchen's plate.
+Restaurants and dishes come from the dataset supplied with the brief, in `data/`. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), which only gets the coordinates of the city centre. Dish photos come from Wikimedia Commons, and the app [credits each one](https://ask-twiggy-genie.vercel.app/credits). They show the kind of dish, not a particular kitchen's plate.
