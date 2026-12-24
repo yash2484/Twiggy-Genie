@@ -1309,6 +1309,27 @@ describe("what the model gets", () => {
     expect(JSON.stringify(reply.chunks)).not.toMatch(/\[D\d+/);
   });
 
+  it("still knows the dishes its last question named", async () => {
+    const customer = await newCustomer(db);
+    const chat = chatWith(customer);
+    const dish = await dishFor(customer, { max_price: 400 });
+    // A real dish that no search has shown, so Genie may not name it now or later.
+    const unseen = dish.dish_id === "D0001" ? "D0002" : "D0001";
+    const question = `Is [${dish.dish_id}] all right, or [${unseen}]?`;
+    await chat.send("something nice", [
+      { call: ["search_restaurants", { max_price: 400 }] },
+      { call: ["ask_user", { question, options: ["Yes", "Something else"] }] },
+    ]);
+
+    const reply = await chat.send("whatever you think is best", [
+      { say: `Take [${dish.dish_id}], not [${unseen}].` },
+    ]);
+    expect(reply.says).toContain(`Take ${dish.name} at ₹${dish.price}, not .`);
+    const situation = JSON.stringify(reply.prompts[0]?.prompt);
+    expect(situation).toContain(`[${dish.dish_id}] ${dish.name} ₹${dish.price}`);
+    expect(situation).not.toContain(`[${unseen}] `);
+  });
+
   it("says what Genie did in earlier replies, so it does not doubt its own searches", async () => {
     const chat = chatWith(await newCustomer(db));
     const first = await chat.send("sushi?", [

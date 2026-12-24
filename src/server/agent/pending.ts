@@ -119,7 +119,7 @@ export const dishesAsked = (edits: CartEdit[], facts: Facts) =>
 type Facts = Map<string, { name: string; price: number; restaurant: Place }>;
 
 /** From the catalogue, because the model can add a dish this turn never looked up. */
-export async function findDishes(db: Db, edits: CartEdit[]): Promise<Facts> {
+export async function findDishes(db: Db, edits: Pick<CartEdit, "dish_id">[]): Promise<Facts> {
   const rows = await db
     .select({
       id: dishes.id,

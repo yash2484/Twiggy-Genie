@@ -2,6 +2,9 @@
 export type KnownDishes = Map<string, { name: string; price: number }>;
 
 const REF = /\[(D\d{4,})\]/;
+export const refsIn = (text: string): string[] =>
+  [...text.matchAll(new RegExp(REF, "g"))].map(([, id = ""]) => id);
+
 /** The end of a chunk that could still turn into a reference. */
 const PARTIAL_REF = /\[(D\d*)?$/;
 

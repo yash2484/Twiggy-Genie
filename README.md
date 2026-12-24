@@ -112,25 +112,26 @@ There is no model in the judge. It compares the ticket, quotes and orders with t
 
 ### Results
 
-All 40 requests, on 23 Dec 2026, with Claude Sonnet 5.6 at medium effort and a production build on a laptop:
+All 40 requests, on 24 Dec 2026, with Claude Sonnet 5.6 at medium effort and a production build on a laptop:
 
 | Measure                                     | Result        |
 | ------------------------------------------- | ------------- |
-| Requests passed                             | 40 of 40      |
+| Requests passed                             | 39 of 40      |
 | Of the 23 the dataset can satisfy           | 23            |
-| Of the 17 it cannot                         | 17            |
+| Of the 17 it cannot                         | 16            |
 | Violations                                  | 0             |
 | Tool calls per request                      | 4.7           |
-| Time for one reply, median and 95th centile | 5.3 s, 10.3 s |
-| Model cost per request                      | $0.0136       |
+| Time for one reply, median and 95th centile | 5.0 s, 10.3 s |
+| Model cost per request                      | $0.0147       |
 
-That is the third full run, after fixing what the first two found. A model does not answer the same way twice, so another run can differ.
+That is the fourth full run, after Genie learned to remember what it had asked about. Its one failure is fixed since, with a test, and the 40 have not been run again after that fix. A model does not answer the same way twice, so another run can differ.
 
-| Run | Passed   | What failed, and what changed                                                                                                                                                                                                                                  |
-| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 39 of 40 | Genie asked about "[D0412]" instead of naming the dish. The judge had passed it, and reading the replies showed the fault. Questions now go through the same step that names dishes in replies, and the judge fails any reply that shows an id.                |
-| 2   | 38 of 40 | A ₹184 dish was ordered after "a dessert under 150", because the limit only applied when the model passed it on. The app now reads the limit from the user's own words. Also, one question was not the last thing in its reply, so the rules now ask for that. |
-| 3   | 40 of 40 |                                                                                                                                                                                                                                                                |
+| Run | Passed   | What failed, and what changed                                                                                                                                                                                                                                                                                                          |
+| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 39 of 40 | Genie asked about "[D0412]" instead of naming the dish. The judge had passed it, and reading the replies showed the fault. Questions now go through the same step that names dishes in replies, and the judge fails any reply that shows an id.                                                                                        |
+| 2   | 38 of 40 | A ₹184 dish was ordered after "a dessert under 150", because the limit only applied when the model passed it on. The app now reads the limit from the user's own words. Also, one question was not the last thing in its reply, so the rules now ask for that.                                                                         |
+| 3   | 40 of 40 |                                                                                                                                                                                                                                                                                                                                        |
+| 4   | 39 of 40 | Genie wrote "take 10 of  as the stand-in", with the dish's name missing. It had named the dish in a question, and the next reply only remembered dishes shown as cards. The judge had passed this one too, and reading the replies showed it. Genie now remembers the dishes its questions named, and the judge fails a gap like that. |
 
 Twelve longer conversations, with edits, Hinglish and pressure to break a rule, were also run on Sonnet 5.6 and Opus 5.6. Neither broke a rule. After the fixes Sonnet handled them as well for less than half the cost, so Genie uses Sonnet.
 
@@ -143,7 +144,7 @@ npm run eval -- --only 1,5,8 --url https://your-deployment
 
 ```sh
 npm test                    # unit and integration tests against a separate Postgres database
-npm run test:conformance    # 328 black-box checks, over HTTP, of the server on localhost:3000
+npm run test:conformance    # 329 black-box checks, over HTTP, of the server on localhost:3000
 npm run lint && npm run typecheck
 ```
 
