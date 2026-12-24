@@ -9,7 +9,7 @@ import { Ticket, type TicketState } from "../ticket/ticket";
 import { type Strip, TicketSheet } from "./ticket-sheet";
 
 function LiveTicket() {
-  const { cart, state, busy, problem, unsure, actions } = useTicket();
+  const { cart, state, busy, problem, goOverLimit, unsure, actions } = useTicket();
   const group = useOpenGroup();
   const friends = group && {
     code: group.code,
@@ -26,6 +26,7 @@ function LiveTicket() {
       state={state}
       busy={busy}
       problem={problem}
+      onGoOverLimit={goOverLimit}
       unsure={unsure}
       {...actions}
       friends={

@@ -34,13 +34,23 @@ interface TicketProps extends TicketActions {
   busy: boolean;
   /** The last refusal, in the server's own words. */
   problem: string | null;
+  /** Set when the last refusal was only about the user's own limit, which they may lift. */
+  onGoOverLimit?: (() => void) | null;
   /** A yes may have become an order, so nothing here may say that it did not. */
   unsure?: boolean;
   /** Sharing the ticket with friends, which is only possible while it can still change. */
   friends?: ReactNode;
 }
 
-export function Ticket({ state, busy, problem, unsure, friends, ...actions }: TicketProps) {
+export function Ticket({
+  state,
+  busy,
+  problem,
+  onGoOverLimit,
+  unsure,
+  friends,
+  ...actions
+}: TicketProps) {
   switch (state.kind) {
     case "empty":
       return (
@@ -115,6 +125,16 @@ export function Ticket({ state, busy, problem, unsure, friends, ...actions }: Ti
           ))}
           <Warnings items={cart.warnings} />
           {problem && <Problem>{problem}</Problem>}
+          {onGoOverLimit && (
+            <Button
+              variant="carbon"
+              className="mt-2 w-full"
+              disabled={busy}
+              onClick={onGoOverLimit}
+            >
+              Go over my limit
+            </Button>
+          )}
           <Button
             size="lg"
             className="mt-4 w-full"

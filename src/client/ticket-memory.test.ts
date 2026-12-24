@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Order, QUOTE_LIFETIME_MS, type Quote } from "@/contract/tools";
 import {
   emptyMemory,
+  overLimitToOffer,
   problemToShow,
   quoteInFront,
   remember,
@@ -89,6 +90,31 @@ describe("a yes whose answer got lost", () => {
       { type: "lost_answer" },
     );
     expect(reading.orderInFront).toBe(true);
+  });
+});
+
+describe("a quantity over the limit", () => {
+  const more = { dishId: "D0001", quantity: 7 };
+  const refused: TicketEvent = { type: "failed", message: "₹363 over the limit.", overLimit: more };
+
+  it("can be allowed from the ticket", () => {
+    const memory = given(emptyMemory(null), refused);
+    expect(problemToShow(memory)).toBe("₹363 over the limit.");
+    expect(overLimitToOffer(memory)).toEqual(more);
+  });
+
+  it.each<[string, TicketEvent]>([
+    ["trying again", { type: "trying" }],
+    ["another change to the cart", { type: "cart_edited", cartIsEmpty: false }],
+    ["a change made elsewhere", { type: "cart_moved", cartIsEmpty: false }],
+    ["another refusal", { type: "failed", message: "That dish is sold out." }],
+    ["a new quote", { type: "quoted", quote: quote("yes-2"), at: QUOTED_AT }],
+  ])("is no longer offered after %s", (_name, event) => {
+    expect(overLimitToOffer(given(emptyMemory(null), refused, event))).toBeNull();
+  });
+
+  it("is not offered while an order is in doubt", () => {
+    expect(overLimitToOffer(given(unsure, refused))).toBeNull();
   });
 });
 
