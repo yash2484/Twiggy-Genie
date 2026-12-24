@@ -41,6 +41,7 @@ One authored moment: the ticket changing state (stamp, void, second copy). Every
 - One dish, one card. A kitchen lists the same dish several times, so its versions share a card and a picker, but only when diet and allergen facts are the same. The card is always about one real version, and Add adds that one.
 - Filters sit beside the food on wide screens (`xl`) and in a sheet below that. A tap shows at once, before the results change.
 - Dishes from one restaurant scroll sideways, with the next card cut off to show there is more. If a search leaves one or two dishes in every place, they are listed as rows instead.
+- A refusal says why under the food it is about, and scrolls into view clear of the bars at the bottom. It goes once the ticket changes.
 - A sheet is for a short choice: versions of a dish, or filters on a phone. It comes from the bottom edge on phones and sits in the middle on anything wider.
 - One primary button per view. On checkout it always names the amount.
 - Icons come from Lucide at one stroke weight.

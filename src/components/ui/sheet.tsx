@@ -35,7 +35,7 @@ export function Sheet({
       onClose={onClose}
       // The content covers the whole dialog, so a click on the dialog itself is on the backdrop.
       onClick={(event) => event.target === event.currentTarget && close()}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none overscroll-contain rounded-t-panel bg-surface text-ink shadow-sheet transition backdrop:bg-leaf-950/55 open:flex sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-panel starting:translate-y-5 starting:opacity-0"
+      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] [--covered:0px] w-full max-w-none overscroll-contain rounded-t-panel bg-surface text-ink shadow-sheet transition backdrop:bg-leaf-950/55 open:flex sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-panel starting:translate-y-5 starting:opacity-0"
     >
       <div className="flex min-h-0 w-full flex-col">
         <header className="flex items-start justify-between gap-3 border-line border-b py-2.5 pr-2.5 pl-5">

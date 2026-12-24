@@ -16,7 +16,7 @@ The author's own checks are below. By the project's rules they are not a PASS.
 
 ## 25 Dec 2026: Explore and menus, on `feat/explore-groups-and-rail`
 
-Yash asked for a review of the live frontend, then approved two of its five suggestions. Nothing is pushed yet.
+Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge. It is PR 10.
 
 - **Repeated dishes are grouped.** Every restaurant lists 25 dishes, but a median of 6 different ones (4 to 8). Of 696 groups in the dataset, none mixes diet, allergens or Jain status, and the code would keep such a pair apart. Friends in a group order see the same menu.
 - **Filters are a panel on wide screens and a sheet on narrower ones.** Each restaurant's dishes scroll sideways.
@@ -30,7 +30,16 @@ Yash asked for a review of the live frontend, then approved two of its five sugg
 | Picking a version, a refusal, filters by keyboard, a friend's picks, Genie's cards        | Work. Genie's reply was a stand-in, so no credit was used                               |
 | A filter tap on the production build, on a busy laptop, then with the processor slowed 4x | Shows in 9 to 33 ms, then 82 to 422 ms. The full list takes 0.5 s, then 3.2 s to redraw |
 
-**Not done:** an independent review, a real phone, and a screen reader.
+**First independent review: FAIL.** A new Opus 5.6 agent that wrote none of it checked `cc4cd01` against six criteria. Five passed. The sixth found that a refused Add on a phone could look as if nothing had happened, because the reason appeared about 235 px lower, under the row of cards and often behind the ticket bar.
+
+Fixed after that review, and seen in a browser on the production build:
+
+- A refusal scrolls into view, clear of the bars at the bottom, and of the message box in Genie's chat. Both of its buttons were in view at seven widths from 320 to 1440 px, also when Add sat just above the bars.
+- A keyboard user keeps their place. Before, every added or removed dish sent the focus back to the top of the page.
+- An old refusal goes once the ticket changes.
+- Versions that share a name and a price now have different button names for a screen reader. In 285 of 696 dishes they were the same. Two dishes still have versions with nothing at all to tell them apart.
+
+**Not done:** a real phone, Safari, Firefox and a screen reader.
 
 ## 24 Dec 2026, evening: PR 7 merged and run with the real model
 

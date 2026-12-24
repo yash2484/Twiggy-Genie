@@ -9,7 +9,7 @@ import { AddControl, type AddDish, type DishList, RefusalNote, useAddDish } from
 import { price } from "./format";
 import { VegMark } from "./veg-mark";
 import { type DishVersions, priceRange } from "./versions";
-import { allergenEvidence, dishFacts } from "./words";
+import { allergenEvidence, dishFacts, versionLabel } from "./words";
 
 export interface VersionedDishProps {
   dish: DishVersions;
@@ -127,8 +127,7 @@ function VersionRow({
             {dishFacts(version)}
           </p>
         </div>
-        {/* Several versions can share a name. The price tells their buttons apart. */}
-        <AddControl itemName={`${version.name} at ${price(version.price)}`} state={add} />
+        <AddControl itemName={versionLabel(version)} state={add} />
       </div>
       <RefusalNote state={add} />
     </li>

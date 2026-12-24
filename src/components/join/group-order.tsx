@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { ApiError, api } from "@/client/api";
+import { fingerprint } from "@/client/same-dishes";
 import { type PickDish, useJoinedGroup } from "@/client/use-joined-group";
 import { type JoinedGroup, MAX_FRIEND_NAME } from "@/contract/group";
 import type { OrderStatus } from "@/contract/tools";
@@ -138,6 +139,7 @@ function friendList(group: JoinedGroup, pick: PickDish): DishList {
   }
 
   return {
+    contents: fingerprint(group.mine),
     quantityOf,
     addOne: (dishId) => setQuantity(dishId, quantityOf(dishId) + 1),
     setQuantity,

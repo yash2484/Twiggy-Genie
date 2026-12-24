@@ -135,7 +135,12 @@ function Conversation({
             </Button>
           </div>
           <h1 className="sr-only">Genie</h1>
-          <div role="log" aria-label="Conversation" className="flex-1 space-y-7 pt-2 pb-8">
+          {/* The message box covers the bottom of the page here, on top of the bars. */}
+          <div
+            role="log"
+            aria-label="Conversation"
+            className="flex-1 space-y-7 pt-2 pb-8 [--covered:calc(var(--dock-height,0px)+5.5rem)]"
+          >
             {messages.map((message, index) => {
               const last = index === messages.length - 1;
               return (

@@ -1,6 +1,6 @@
 import type { Dish } from "@/contract/tools";
 import type { Allergen } from "@/domain/allergens";
-import { allergenWord, listWords } from "./format";
+import { allergenWord, listWords, price } from "./format";
 
 const SPICE_WORDS = ["Not spicy", "Mild", "Medium", "Spicy", "Very spicy", "Extra hot"] as const;
 
@@ -11,6 +11,11 @@ export function spiceWord(level: number): string {
 /** What tells one version of a dish from another, next to its price. */
 export function dishFacts(dish: Dish): string {
   return `${dish.eta_minutes} min · ${spiceWord(dish.spice_level)} · rated ${dish.rating}`;
+}
+
+/** Read out with a version's buttons. Versions often share a name and a price, so it says it all. */
+export function versionLabel(dish: Dish): string {
+  return `${dish.name}, ${price(dish.price)}, ${dishFacts(dish).replaceAll(" · ", ", ")}`;
 }
 
 /** "Paneer Biryani (Large)" is a "Paneer Biryani" whatever its size. */
