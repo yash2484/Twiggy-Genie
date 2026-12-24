@@ -4,15 +4,43 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                                                                       |
-| --------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                                                                |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                                                                   |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                                                            |
-| 3. Genie                          | **INCONCLUSIVE**  | A non-author review passed the answers about the ticket at `27aba4c`. The last fixes have not run with the real model |
-| 4. Evals, deployment, walkthrough | In progress       | Evals pass. Neon, Vercel                                                                                              |
+| Phase                             | Gate              | What is missing                                                                                          |
+| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                                                   |
+| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                                                      |
+| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                                               |
+| 3. Genie                          | **INCONCLUSIVE**  | Reviewed, merged and run with the real model at `574e259`. The two fixes after that have not run with it |
+| 4. Evals, deployment, walkthrough | In progress       | 39 of 40 evals, and the failure is fixed. Neon, Vercel                                                   |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 24 Dec 2026, evening: PR 7 merged and run with the real model
+
+Yash approved the merge and the paid runs. PR 7 is on `main` at `574e259`, after CI passed on `d0e98e8`.
+
+| Check                                                                | Revision  | Result                                                                                                                |
+| -------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------- |
+| All tests, black-box suite, lint, types, build, again before merging | `d0e98e8` | 1,242 and 329 passed, the rest pass                                                                                   |
+| Ordering by hand in a browser, desktop and phone size, without Genie | `d0e98e8` | A ₹2,454 order asked twice. Group order, placing, cancelling, Orders, Profile and Connect work. One gap, listed below |
+| Seven chats with the real model, Yash's own first                    | `574e259` | No rule broken in 26 messages. "Yes, and add something sweet too" now does both                                       |
+| Three times that Genie said "there is none"                          | `574e259` | All three are true in the dataset                                                                                     |
+| All 40 evals with the real model                                     | `574e259` | 39 of 40, no violations, $0.59                                                                                        |
+| 20 MCP callers at once, on a busy laptop                             | `bc47740` | Listing tools, cart, search and menu each took under 0.9 s                                                            |
+
+Two faults came out of this. Both are fixed on `fix/ticket-over-budget`, not pushed yet:
+
+- The ticket's plus button said "or agree to go over it" and offered no way to agree. It now has the button that a dish already had. The order still asks twice.
+- Genie wrote "take 10 of as the stand-in". It had named the dish in a question, and the next reply only knew dishes shown as cards. The judge passed it, so the run first read 40 of 40. The judge now fails such a gap, and the same replies count as 39.
+
+All tests (1,251), the black-box suite (329), lint, types and build pass at `bc47740`. A new Opus 5.6 agent that wrote none of it reviewed `574e259..bc47740`: **PASS**, no blocking problem. Its minor notes, accepted for now:
+
+- The offer to go over the limit stays, with an old total, when another device changes the same ticket and no quote is open. The order still shows the new total and asks twice.
+- A dish id that was never shown can be remembered when another dish with the same name was. The name and price are still the right ones for that id.
+- The judge misses a name that is gone before a full stop.
+
+**Open:** when seven chats start at the same moment, the first replies take 20 to 29 s, against about 7 s with three at once. A stand-in model showed that the server adds about 4 s with 15 at once on one laptop process, with no lock or slow query behind it. The account's rate limit at Anthropic is the likely rest, but that is not confirmed. Look at it on the live link.
+
+**Cost:** $0.30 for the chats and $0.59 for the evals, against an estimate of $0.85 together. API spend so far is about $5.25 of $7.82.
 
 ## 24 Dec 2026: Genie remembers what it asked about
 
@@ -55,10 +83,10 @@ Known, not fixed, from the fifth review. In each case the order question still s
 
 Next, in this order:
 
-1. Merge, with Yash's agreement, once CI passes.
-2. Start the app locally for Yash.
-3. A database on Neon, made by Yash. The Vercel project, the Genie key and the deployment wait for him too.
-4. All 40 evals again before submitting, about 55 cents, with his approval. The results in the README are from before this change.
+1. A pull request for `fix/ticket-over-budget`, with Yash's agreement.
+2. A database on Neon, made by Yash. The Vercel project, the Genie key and the deployment wait for him too.
+3. All 40 evals against the live link before submitting, about 60 cents, with his approval.
+4. Yash's edits to "How AI was used" in the README.
 
 ## 23 Dec 2026: Genie's first runs with a real model
 
