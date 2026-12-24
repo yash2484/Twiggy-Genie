@@ -16,7 +16,12 @@ export interface OpenTurn {
   /** The question this message may answer, or null. Already closed in the database. */
   question: OpenQuestion | null;
   /** Oldest first, ending with this message. */
-  history: { role: "user" | "assistant"; text: string; parts: GenieMessage["parts"] }[];
+  history: {
+    role: "user" | "assistant";
+    text: string;
+    parts: GenieMessage["parts"];
+    at: Date;
+  }[];
 }
 
 /**
@@ -71,9 +76,12 @@ export async function openTurn(db: Db, userId: string, request: ChatRequest): Pr
       messageId: request.message.id,
       text,
       question: open && open.askedIn === request.reply_to ? open : null,
-      history: recent
-        .reverse()
-        .map((row) => ({ role: row.role, text: row.modelText, parts: row.parts })),
+      history: recent.reverse().map(({ role, modelText, parts, createdAt }) => ({
+        role,
+        text: modelText,
+        parts,
+        at: createdAt,
+      })),
     };
   });
 }

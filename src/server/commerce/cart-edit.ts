@@ -4,7 +4,7 @@ import { MAX_QUANTITY_PER_DISH, type ToolArgs, type ToolOutput } from "@/contrac
 import type { DbExecutor } from "../db/client";
 import { cartItems, carts } from "../db/schema";
 import { type Profile, requireProfile } from "../identity/profiles";
-import { budgetViolation, parseCap, spendingLimit } from "./budget";
+import { budgetViolation, dishPriceViolation, parseCap, spendingLimit } from "./budget";
 import { allLines, type CartLine, type CartState, cartTotalPaise, loadCart, toCart } from "./cart";
 import { type CatalogueEntry, requireDish } from "./catalogue";
 import type { CommerceContext } from "./context";
@@ -88,7 +88,8 @@ function applyEdit(
   }
 
   const inherited = switching ? null : cart.capPaise;
-  const capPaise = args.max_total === undefined ? inherited : parseCap(args.max_total);
+  const capPaise = args.max_total === undefined ? inherited : parseCap(args.max_total, "max_total");
+  const dishCapPaise = args.max_price === undefined ? null : parseCap(args.max_price, "max_price");
   // An earlier yes covered the limit of that time. It does not cover a limit stated since.
   const accepted = !switching && args.max_total === undefined && cart.overBudgetAccepted;
   const overBudget = budgetViolation(
@@ -98,9 +99,11 @@ function applyEdit(
   );
   // Someone over their limit must be able to work their way back down.
   const onlyReduces = !grows && (quantity < current || replacedId !== undefined);
-  if (overBudget && !accepted && !args.allow_over_budget && !onlyReduces) {
-    throw refusal([overBudget]);
-  }
+  const overTotal = accepted || onlyReduces ? null : overBudget;
+  const overDish = current === 0 ? dishPriceViolation(dish, dishCapPaise) : null;
+  // The total is asked about first: a yes to it is the larger permission and covers the dish too.
+  const blocked = overTotal ?? overDish;
+  if (blocked && !args.allow_over_budget) throw refusal([blocked]);
   return {
     version,
     restaurant,

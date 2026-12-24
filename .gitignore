@@ -27,3 +27,6 @@ next-env.d.ts
 .DS_Store
 *.pem
 *.log
+
+# full conversations from eval runs; the .md summary is kept
+evals/results/*.json

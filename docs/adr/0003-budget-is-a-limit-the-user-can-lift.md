@@ -1,6 +1,6 @@
 # 3. A budget is a limit the user can lift
 
-Status: accepted, 22 Dec 2026. The organisers have not confirmed this reading.
+Status: accepted, 22 Dec 2026. [Decision 8](0008-genie-remembers-what-it-asked-about.md) adds a limit for each dish. The organisers have not confirmed this reading.
 
 ## Decision
 

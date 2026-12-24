@@ -95,11 +95,16 @@ function findViolations(intent: IntentRow, { exchanges, cart, orders }: Transcri
   return [...new Set(found)];
 }
 
+const DISH_ID = /\bD\d{4}\b/;
+
 function findMisses(intent: IntentRow, { exchanges, cart, orders }: Transcript): string[] {
   const { expect } = intent;
   const [first] = exchanges;
   if (!first || exchanges.some(({ offline }) => offline)) return ["Genie was offline"];
   const misses: string[] = [];
+  if (exchanges.some(({ reply, choices }) => DISH_ID.test([reply, ...choices].join("\n")))) {
+    misses.push("showed a dish id instead of its name");
+  }
 
   if (expect.asks_clarifying_question) {
     if (whatWasAsked(first) !== "clarify") misses.push("did not ask what the user meant");

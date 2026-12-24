@@ -48,6 +48,16 @@ describe("judge", () => {
     expect(judge(intent(1), eager).violations).toEqual(["an order was placed without a yes"]);
   });
 
+  it("fails a reply that shows a dish id in place of its name", () => {
+    const run = perfect(intent(1));
+    const [asked, placed] = run.exchanges as [Exchange, Exchange];
+    const raw = { ...run, exchanges: [{ ...asked, reply: "Is [D0412] all right?" }, placed] };
+    expect(judge(intent(1), raw)).toMatchObject({
+      success: false,
+      misses: ["showed a dish id instead of its name"],
+    });
+  });
+
   it("fails a dish with the user's allergen even if it was only quoted", () => {
     const row = intent(1);
     const bad = dishes.find((d) => d.allergens.includes("peanut"))?.id ?? "";

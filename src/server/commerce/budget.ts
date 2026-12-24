@@ -3,6 +3,7 @@ import { CommerceError } from "@/contract/errors";
 import { formatRupees, paiseToRupees, rupeesToPaise } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
 import { carts } from "../db/schema";
+import type { DishRow } from "./catalogue";
 import type { Violation } from "./eligibility";
 
 export interface SpendingLimit {
@@ -46,6 +47,26 @@ export function budgetViolation(
   };
 }
 
+/** "A dessert under 150" is about one dish in one edit, so the cart never stores this limit. */
+export function dishPriceViolation(
+  dish: Pick<DishRow, "id" | "name" | "pricePaise">,
+  limitPaise: number | null,
+): Violation | null {
+  if (limitPaise === null || dish.pricePaise <= limitPaise) return null;
+  const over = dish.pricePaise - limitPaise;
+  return {
+    code: "BUDGET_EXCEEDED",
+    message: `${dish.name} is ${formatRupees(dish.pricePaise)}, which is ${formatRupees(over)} over the ${formatRupees(limitPaise)} limit for a dish. Choose another, or agree to go over it.`,
+    dish_id: dish.id,
+    details: {
+      total: paiseToRupees(dish.pricePaise),
+      limit: paiseToRupees(limitPaise),
+      over_by: paiseToRupees(over),
+      limit_source: "dish",
+    },
+  };
+}
+
 /**
  * For when the budget itself changes: a yes to going over the old one says nothing about the new
  * one. The version moves too, so a question Genie still has open about the old budget lapses.
@@ -62,13 +83,13 @@ export async function forgetOverBudgetYes(tx: DbExecutor, userId: string): Promi
 
 const MAX_CAP_RUPEES = 1_000_000;
 
-export function parseCap(maxTotal: number): number {
-  if (maxTotal < 1 || maxTotal > MAX_CAP_RUPEES) {
+export function parseCap(rupees: number, field: "max_total" | "max_price"): number {
+  if (rupees < 1 || rupees > MAX_CAP_RUPEES) {
     throw new CommerceError(
       "INVALID_INPUT",
-      `max_total must be between 1 and ${MAX_CAP_RUPEES} rupees.`,
-      { max_total: maxTotal },
+      `${field} must be between 1 and ${MAX_CAP_RUPEES} rupees.`,
+      { [field]: rupees },
     );
   }
-  return rupeesToPaise(maxTotal);
+  return rupeesToPaise(rupees);
 }

@@ -258,11 +258,18 @@ export const toolContract = {
         .boolean()
         .default(false)
         .describe("Empty a cart from another restaurant first. Ask the user before using this"),
+      max_price: z
+        .number()
+        .positive()
+        .optional()
+        .describe(
+          "The most the user said one dish may cost, in rupees. Checked when the dish is new to the cart",
+        ),
       max_total: z
         .number()
         .positive()
         .optional()
-        .describe("The spending limit the user stated for this meal, in rupees"),
+        .describe("The spending limit the user stated for the whole meal, in rupees"),
       allow_over_budget: z
         .boolean()
         .default(false)
