@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { fingerprint } from "@/client/same-dishes";
 import { useTicket } from "@/client/ticket-provider";
 import type { ToolInput } from "@/contract/tools";
@@ -27,8 +27,8 @@ export interface Refusal {
  * resolves to the refusal, or to null once it is made.
  */
 export interface DishList {
-  /** The dishes on it, as text. A refusal is about these, so it is out of date once they change. */
-  contents: string;
+  /** The reader's own dishes on it, as text. Null until it has loaded. */
+  contents: string | null;
   quantityOf: (dishId: string) => number;
   addOne: (dishId: string) => Promise<Refusal | null>;
   setQuantity: (dishId: string, quantity: number) => Promise<Refusal | null>;
@@ -50,7 +50,7 @@ export function useTicketList(): DishList {
       };
     }
     return {
-      contents: fingerprint(cart?.items ?? []),
+      contents: cart ? fingerprint(cart.items.filter((item) => !item.for)) : null,
       // A friend may have picked the same dish. Theirs is another line, and only they can change it.
       quantityOf: (dishId) =>
         cart?.items.find((item) => item.dish_id === dishId && !item.for)?.quantity ?? 0,
@@ -64,50 +64,72 @@ export function useTicketList(): DishList {
 export interface AddDish {
   quantity: number;
   pending: boolean;
-  /** Nothing is being sent, and the reader has answered any refusal this dish got. */
-  settled: boolean;
-  refusal: { message: string; wayForward: { label: string; go: () => void } | null } | null;
+  /** Goes up when this dish is done with and should have the focus back. */
+  returns: number;
+  refusal: {
+    message: string;
+    wayForward: { label: string; go: () => void } | null;
+    takesFocus: boolean;
+  } | null;
   add: () => void;
   setQuantity: (quantity: number) => void;
   dismiss: () => void;
 }
 
+/** The dish whose buttons were pressed last. A slower answer about another one leaves the focus be. */
+let pressedLast: string | null = null;
+
 export function useAddDish(list: DishList, dishId: string): AddDish {
+  const id = useId();
+  const [returns, setReturns] = useState(0);
   const [last, setLast] = useState<{
     dishId: string;
     pending: boolean;
-    refusal: (Refusal & { about: string }) | null;
+    refusal: (Refusal & { takesFocus: boolean }) | null;
   } | null>(null);
   // A card can switch to another version. What was said about the last one is not about this one.
   const now = last?.dishId === dishId ? last : null;
-  const refusal = now?.refusal?.about === list.contents ? now.refusal : null;
 
+  // A refusal is about the ticket as it was. Once that changes it goes for good, because changing
+  // the ticket back is no reason to say it again. The first reading of the ticket is not a change.
   const contents = useRef(list.contents);
   useEffect(() => {
+    const before = contents.current;
     contents.current = list.contents;
+    if (before === null || before === list.contents) return;
+    setLast((current) => (current?.pending ? current : null));
   }, [list.contents]);
 
   async function send(change: () => Promise<Refusal | null>) {
+    pressedLast = id;
     setLast({ dishId, pending: true, refusal: null });
     const refused = await change();
-    const answer = refused && { ...refused, about: contents.current };
+    const takesFocus = pressedLast === id;
+    const refusal = refused && { ...refused, takesFocus };
     setLast((current) =>
-      current?.dishId === dishId ? { dishId, pending: false, refusal: answer } : current,
+      current?.dishId === dishId ? { dishId, pending: false, refusal } : current,
     );
+    if (!refused && takesFocus) setReturns((count) => count + 1);
   }
 
+  const refusal = now?.refusal ?? null;
   const wayForward = refusal?.wayForward;
   return {
     quantity: list.quantityOf(dishId),
     pending: now?.pending ?? false,
-    settled: !now?.pending && !now?.refusal,
+    returns,
     refusal: refusal && {
       message: refusal.message,
+      takesFocus: refusal.takesFocus,
       wayForward: wayForward ? { label: wayForward.label, go: () => send(wayForward.go) } : null,
     },
     add: () => send(() => list.addOne(dishId)),
     setQuantity: (quantity) => send(() => list.setQuantity(dishId, quantity)),
-    dismiss: () => setLast(null),
+    dismiss: () => {
+      pressedLast = id;
+      setLast(null);
+      setReturns((count) => count + 1);
+    },
   };
 }
 
@@ -121,20 +143,16 @@ export function AddControl({
 }) {
   const controls = useRef<HTMLDivElement>(null);
   const lastUsed = useRef<EventTarget | null>(null);
-  const { settled } = state;
-  const wasSettled = useRef(settled);
   // Buttons are off while a change is sent, and Add gives way to the stepper. Both drop the focus,
   // which would send a keyboard user back to the top of the page after every dish.
   useEffect(() => {
-    if (settled && !wasSettled.current && document.activeElement === document.body) {
-      const usable = [
-        ...(controls.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
-      ];
-      const next = usable.find((button) => button === lastUsed.current) ?? usable.at(-1);
-      next?.focus({ preventScroll: true });
-    }
-    wasSettled.current = settled;
-  }, [settled]);
+    if (state.returns === 0 || document.activeElement !== document.body) return;
+    const usable = [
+      ...(controls.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+    ];
+    const next = usable.find((button) => button === lastUsed.current) ?? usable.at(-1);
+    next?.focus({ preventScroll: true });
+  }, [state.returns]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only notes which button had the focus
@@ -177,16 +195,22 @@ export function RefusalNote({ state }: { state: AddDish }) {
 function Refused({
   message,
   wayForward,
+  takesFocus,
   onLeave,
 }: NonNullable<AddDish["refusal"]> & { onLeave: () => void }) {
   const note = useRef<HTMLDivElement>(null);
   // Under a row of cards this can start below the screen or behind the bars at the bottom, and then
   // Add looks as if it did nothing.
   useEffect(() => {
+    const box = note.current;
+    if (!box) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    note.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-    if (document.activeElement === document.body) note.current?.focus({ preventScroll: true });
-  }, []);
+    const covered = Number.parseFloat(getComputedStyle(box).scrollMarginBottom);
+    // Older Chromes take "nearest" as done when the bars cover it, so ask for the end by name.
+    const low = box.getBoundingClientRect().bottom + covered > window.innerHeight;
+    box.scrollIntoView({ block: low ? "end" : "nearest", behavior: still ? "auto" : "smooth" });
+    if (takesFocus && document.activeElement === document.body) box.focus({ preventScroll: true });
+  }, [takesFocus]);
   return (
     <div
       ref={note}

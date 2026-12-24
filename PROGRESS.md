@@ -32,11 +32,15 @@ Yash asked for a review of the live frontend, then approved two of its five sugg
 
 **First independent review: FAIL.** A new Opus 5.6 agent that wrote none of it checked `cc4cd01` against six criteria. Five passed. The sixth found that a refused Add on a phone could look as if nothing had happened, because the reason appeared about 235 px lower, under the row of cards and often behind the ticket bar.
 
-Fixed after that review, and seen in a browser on the production build:
+**Second independent review, of the fix alone (`f49b7b7`): FAIL.** Another new Opus 5.6 agent confirmed that the message is now visible. It found two faults in the fix. An old refusal was hidden, not cleared, so it came back when the ticket was changed back, and the page jumped to it. A cart that loaded late also removed a refusal that was still true.
+
+Fixed after both reviews, and seen in a browser on the production build:
 
 - A refusal scrolls into view, clear of the bars at the bottom, and of the message box in Genie's chat. Both of its buttons were in view at seven widths from 320 to 1440 px, also when Add sat just above the bars.
 - A keyboard user keeps their place. Before, every added or removed dish sent the focus back to the top of the page.
-- An old refusal goes once the ticket changes.
+- An old refusal goes for good once the user's own dishes change. A late cart or a friend's pick does not remove one that is still true.
+- Chrome 145 shows the message too. That version ignores the bars when it scrolls something into view.
+- After two quick adds the focus stays with the second dish.
 - Versions that share a name and a price now have different button names for a screen reader. In 285 of 696 dishes they were the same. Two dishes still have versions with nothing at all to tell them apart.
 
 **Not done:** a real phone, Safari, Firefox and a screen reader.

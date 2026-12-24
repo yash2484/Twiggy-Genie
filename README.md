@@ -83,7 +83,9 @@ In order of priority: **M** is a must-have in the brief, **G** is good to have, 
 
 You can also order without Genie. The menu, the ticket and checkout work if the model is down.
 
-![A restaurant's menu for a vegetarian guest who avoids peanuts, with the ticket beside it.](docs/images/menu.webp)
+![Explore for a vegetarian guest who avoids peanuts. Filters on the left, each restaurant's dishes in a row, what was left out and why above them, and the ticket on the right.](docs/images/explore.webp)
+
+![A restaurant's menu for the same guest, with the ticket beside it.](docs/images/menu.webp)
 
 ## How it stays safe
 

@@ -1,19 +1,25 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
-/** The bottom bars on phones. Publishes its height so Genie's message box can sit on top of it. */
-export function Dock({ children }: { children: ReactNode }) {
+/** Keeps a CSS variable at the height of something that covers the bottom of the page. */
+export function useCoveredHeight(name: `--${string}`): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const dock = ref.current;
-    if (!dock) return;
+    const cover = ref.current;
+    if (!cover) return;
     const observer = new ResizeObserver(() => {
-      document.documentElement.style.setProperty("--dock-height", `${dock.offsetHeight}px`);
+      document.documentElement.style.setProperty(name, `${cover.offsetHeight}px`);
     });
-    observer.observe(dock);
+    observer.observe(cover);
     return () => observer.disconnect();
-  }, []);
+  }, [name]);
+  return ref;
+}
+
+/** The bottom bars on phones. Genie's message box sits on top of them. */
+export function Dock({ children }: { children: ReactNode }) {
+  const ref = useCoveredHeight("--dock-height");
   return (
     <div ref={ref} className="sticky bottom-0 z-20">
       {children}
