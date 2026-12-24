@@ -1,5 +1,11 @@
 import { type Order, QUOTE_LIFETIME_MS, type Quote } from "@/contract/tools";
 
+/** A quantity refused only because of the user's own limit, so the user can allow it. */
+export interface OverLimit {
+  dishId: string;
+  quantity: number;
+}
+
 /**
  * What the ticket remembers between answers from the server. The rule that matters most lives here:
  * once a yes may have become an order, only something that settles it may end the doubt. That is the
@@ -18,7 +24,7 @@ export interface TicketMemory {
   /** Set by anything that happens to an order, and cleared by anything that happens to the cart. */
   orderInFront: boolean;
   /** The last refusal or failure. It never says anything about the doubt. */
-  problem: string | null;
+  problem: { message: string; overLimit?: OverLimit } | null;
 }
 
 export type TicketEvent =
@@ -33,7 +39,7 @@ export type TicketEvent =
   /** No quote means the one in front. */
   | { type: "lost_answer"; quote?: Quote }
   | { type: "asked_again"; cartReadAt: number }
-  | { type: "failed"; message: string }
+  | { type: "failed"; message: string; overLimit?: OverLimit }
   | { type: "trying" }
   | { type: "edit_opened" }
   | { type: "cart_opened" }
@@ -59,9 +65,13 @@ export const quoteInFront = (memory: TicketMemory): Quote | null =>
   memory.doubt?.quote ?? memory.quote;
 
 export function problemToShow({ doubt, problem }: TicketMemory): string | null {
-  if (!doubt) return problem;
-  return problem ? `${UNSURE} ${problem}` : UNSURE;
+  if (!doubt) return problem?.message ?? null;
+  return problem ? `${UNSURE} ${problem.message}` : UNSURE;
 }
+
+/** The refused quantity the user may still allow. Not while an order is in doubt. */
+export const overLimitToOffer = ({ doubt, problem }: TicketMemory): OverLimit | null =>
+  doubt ? null : (problem?.overLimit ?? null);
 
 /** The user can open an older order while a yes is in doubt. That one settles nothing. */
 function settles(order: Order, quote: Quote | null): boolean {
@@ -82,7 +92,9 @@ export function remember(memory: TicketMemory, event: TicketEvent): TicketMemory
         quote: null,
         editing: false,
       };
-      return event.type === "cart_moved" ? next : { ...next, orderInFront: false, problem: null };
+      if (event.type === "cart_edited") return { ...next, orderInFront: false, problem: null };
+      // The total in an over-limit refusal belonged to the cart before this change.
+      return memory.problem?.overLimit ? { ...next, problem: null } : next;
     }
     case "quoted":
       return {
@@ -96,7 +108,7 @@ export function remember(memory: TicketMemory, event: TicketEvent): TicketMemory
         problem: null,
       };
     case "lapsed":
-      return memory.quote ? { ...memory, quote: null, problem: LAPSED } : memory;
+      return memory.quote ? { ...memory, quote: null, problem: { message: LAPSED } } : memory;
     case "ordered":
       return {
         ...memory,
@@ -115,7 +127,7 @@ export function remember(memory: TicketMemory, event: TicketEvent): TicketMemory
         quote: isThisYes(memory.quote) ? null : memory.quote,
         doubt: isThisYes(memory.doubt?.quote) ? null : memory.doubt,
         editing: false,
-        problem: event.message,
+        problem: { message: event.message },
       };
     }
     case "lost_answer":
@@ -132,7 +144,7 @@ export function remember(memory: TicketMemory, event: TicketEvent): TicketMemory
     case "asked_again":
       return { ...memory, checkedAt: event.cartReadAt };
     case "failed":
-      return { ...memory, problem: event.message };
+      return { ...memory, problem: { message: event.message, overLimit: event.overLimit } };
     case "trying":
       return { ...memory, problem: null };
     case "edit_opened":

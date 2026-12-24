@@ -17,7 +17,13 @@ import { ApiError, api } from "./api";
 import { CART_KEY, GROUP_KEY } from "./keys";
 import { placeOrder } from "./place-order";
 import { sameDishes } from "./same-dishes";
-import { emptyMemory, problemToShow, quoteInFront, remember } from "./ticket-memory";
+import {
+  emptyMemory,
+  overLimitToOffer,
+  problemToShow,
+  quoteInFront,
+  remember,
+} from "./ticket-memory";
 import { GROUP_POLL_MS, useOpenGroup } from "./use-group";
 import { orderKey, useLiveOrder } from "./use-live-order";
 
@@ -28,6 +34,8 @@ interface TicketContextValue {
   state: TicketState;
   busy: boolean;
   problem: string | null;
+  /** Repeats the refused quantity with the user's leave to pass their limit. Null when that is not why. */
+  goOverLimit: (() => void) | null;
   /** A yes may have become an order, and nobody can tell yet. */
   unsure: boolean;
   actions: TicketActions;
@@ -215,12 +223,25 @@ export function TicketProvider({
     [edit.mutateAsync],
   );
 
+  const setQuantity = useCallback(
+    async (dishId: string, quantity: number, allowed: boolean) => {
+      const refusal = await editCart({
+        dish_id: dishId,
+        quantity,
+        mode: "set",
+        ...(allowed && { allow_over_budget: true }),
+      });
+      if (!refusal) return;
+      const overLimit = refusal.code === "BUDGET_EXCEEDED" ? { dishId, quantity } : undefined;
+      tell({ type: "failed", message: refusal.message, overLimit });
+    },
+    [editCart],
+  );
+  const overLimit = overLimitToOffer(memory);
+
   const actions = useMemo<TicketActions>(
     () => ({
-      onQuantity: async (dishId, quantity) => {
-        const refusal = await editCart({ dish_id: dishId, quantity, mode: "set" });
-        if (refusal) tell({ type: "failed", message: refusal.message });
-      },
+      onQuantity: (dishId, quantity) => setQuantity(dishId, quantity, false),
       onReview: () => {
         tell({ type: "trying" });
         review.mutate();
@@ -235,7 +256,7 @@ export function TicketProvider({
       onNewOrder: () => tell({ type: "order_put_away" }),
       onBackToCart: () => tell({ type: "cart_opened" }),
     }),
-    [editCart, review.mutate, sendYes, inFront, cancel.mutate],
+    [setQuantity, review.mutate, sendYes, inFront, cancel.mutate],
   );
 
   const cartHasItems = cart !== undefined && cart.items.length > 0;
@@ -263,6 +284,7 @@ export function TicketProvider({
         reveals,
         busy,
         problem: problemToShow(memory),
+        goOverLimit: overLimit && (() => setQuantity(overLimit.dishId, overLimit.quantity, true)),
         unsure,
         actions,
         editCart,

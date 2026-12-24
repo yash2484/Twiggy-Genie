@@ -58,6 +58,13 @@ describe("judge", () => {
     });
   });
 
+  it("fails a reply with a gap where a dish's name should be", () => {
+    const run = perfect(intent(1));
+    const [asked, placed] = run.exchanges as [Exchange, Exchange];
+    const gap = { ...run, exchanges: [{ ...asked, reply: "So take 10 of  instead." }, placed] };
+    expect(judge(intent(1), gap).misses).toEqual(["left a dish's name out of a sentence"]);
+  });
+
   it("fails a dish with the user's allergen even if it was only quoted", () => {
     const row = intent(1);
     const bad = dishes.find((d) => d.allergens.includes("peanut"))?.id ?? "";

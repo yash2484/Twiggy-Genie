@@ -105,6 +105,9 @@ function findMisses(intent: IntentRow, { exchanges, cart, orders }: Transcript):
   if (exchanges.some(({ reply, choices }) => DISH_ID.test([reply, ...choices].join("\n")))) {
     misses.push("showed a dish id instead of its name");
   }
+  if (exchanges.some(({ reply }) => /\S {2,}\S/.test(reply))) {
+    misses.push("left a dish's name out of a sentence");
+  }
 
   if (expect.asks_clarifying_question) {
     if (whatWasAsked(first) !== "clarify") misses.push("did not ask what the user meant");

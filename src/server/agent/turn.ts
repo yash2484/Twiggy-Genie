@@ -33,7 +33,7 @@ import { addAllergens, findProfile } from "../identity/profiles";
 import { asksToCancel } from "./cancel-request";
 import { type Approval, readApproval, readReply, readStartAgain } from "./consent";
 import { describeCall, describeOutcome } from "./describe";
-import { DishRefs, type KnownDishes } from "./dish-refs";
+import { DishRefs, type KnownDishes, refsIn } from "./dish-refs";
 import { describeSituation, RULES } from "./instructions";
 import { readLimits, type StatedLimits, withinLimits } from "./limits";
 import { LINES, type Lines, readLanguage } from "./lines";
@@ -497,7 +497,7 @@ class Turn {
     this.#limits = readLimits(history, latest.ok ? new Date(latest.output.placed_at) : null);
     // A limit on one dish was for the one they have just said yes to.
     if (this.#agreed && this.#limits.dish) this.#limits.dish.used = true;
-    const shown = this.#recallShownDishes();
+    const shown = await this.#recallShownDishes();
     const pending = this.#pendingBefore();
     // The question named these, and "just the salad" may mean one that no search has shown.
     for (const [id, dish] of pending ? await findDishes(db, pending.edits) : []) {
@@ -941,16 +941,32 @@ class Turn {
     if (dishes.length > 0) this.reply.data("dishes", { dishes });
   }
 
-  #recallShownDishes(): KnownDishes {
+  /** The dishes in Genie's last few replies, in the order the user saw them. */
+  async #recallShownDishes(): Promise<KnownDishes> {
     const shown: KnownDishes = new Map();
-    for (const message of this.turn.history.slice(-6)) {
-      for (const part of message.parts) {
-        if (part.type !== "data-dishes") continue;
-        for (const dish of part.data.dishes) {
-          shown.set(dish.dish_id, dish);
-          this.#known.set(dish.dish_id, dish);
-          this.#cards.set(dish.dish_id, dish);
-        }
+    const replies = this.turn.history.slice(-6).filter(({ role }) => role === "assistant");
+    const refs = new Set(replies.flatMap(({ text }) => refsIn(text)));
+    const named = await findDishes(
+      this.deps.db,
+      [...refs].map((id) => ({ dish_id: id })),
+    );
+    const onTicket = new Set(this.#cart?.items.map((item) => item.dish_id));
+
+    for (const { text, parts } of replies) {
+      const rows = parts.flatMap((part) => (part.type === "data-dishes" ? part.data.dishes : []));
+      for (const dish of rows) {
+        shown.set(dish.dish_id, dish);
+        this.#known.set(dish.dish_id, dish);
+        this.#cards.set(dish.dish_id, dish);
+      }
+      const words = parts.map((part) => (part.type === "text" ? part.text : "")).join(" ");
+      for (const id of refsIn(text)) {
+        const dish = named.get(id);
+        // An id that no tool had returned was dropped, so the user never saw that dish.
+        if (!dish || !words.includes(dish.name)) continue;
+        this.#known.set(id, dish);
+        // A question has no rows under it, only the names in its text.
+        if (rows.length === 0 && !onTicket.has(id)) shown.set(id, dish);
       }
     }
     return shown;
