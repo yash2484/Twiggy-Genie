@@ -126,7 +126,7 @@ function WhenWorked({
             label="Example ticket"
             title={example.restaurant}
             aside={<Eta minutes={example.minutes} />}
-            className={cn(first && "motion-safe:animate-print")}
+            className={cn(first && "motion-safe:animate-print-slip")}
           >
             <Lines items={[example.item]} />
             <Total amount={example.item.line_total} note={null} />

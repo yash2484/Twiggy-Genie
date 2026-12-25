@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { type CartChange, rowKey } from "@/client/cart-change";
 import type { Cart, Order, Quote } from "@/contract/tools";
 import { clockTime, price } from "../food/format";
 import { VegMark } from "../food/veg-mark";
@@ -7,6 +8,7 @@ import { cn } from "../ui/cn";
 import { Stepper } from "../ui/stepper";
 import { ownTotal } from "./by-person";
 import { OrderTimeline } from "./order-timeline";
+import { Printed } from "./printed";
 import { Eta, Lines, Problem, Slip, Total, Warnings } from "./slip";
 
 /** What the pad is showing. The parent owns every transition; this file only draws them. */
@@ -32,6 +34,8 @@ interface TicketProps extends TicketActions {
   state: TicketState;
   /** An action is in flight. Controls lock so one tap cannot become two orders. */
   busy: boolean;
+  /** What just moved on the cart, for the draft to show. Nothing else on the pad moves with it. */
+  change?: CartChange | null;
   /** The last refusal, in the server's own words. */
   problem: string | null;
   /** Set when the last refusal was only about the user's own limit, which they may lift. */
@@ -45,6 +49,7 @@ interface TicketProps extends TicketActions {
 export function Ticket({
   state,
   busy,
+  change,
   problem,
   onGoOverLimit,
   unsure,
@@ -85,27 +90,34 @@ export function Ticket({
           {mine.length > 0 && (
             <ul className="divide-y divide-dashed divide-carbon/25">
               {mine.map((item) => (
-                <li key={item.dish_id} className="flex items-start gap-3 py-3 first:pt-0">
-                  <VegMark type={item.veg_type} className="mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{item.name}</p>
-                    <p className="numeric mt-0.5 text-carbon-soft text-sm">
-                      {price(item.unit_price)} each
-                    </p>
+                <Printed
+                  key={item.dish_id}
+                  print={change?.added.has(rowKey(item))}
+                  flash={change?.changed.has(rowKey(item)) ? item.quantity : null}
+                  className="group/row"
+                >
+                  <div className="flex items-start gap-3 py-3 group-first/row:pt-0">
+                    <VegMark type={item.veg_type} className="mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium leading-snug">{item.name}</p>
+                      <p className="numeric mt-0.5 text-carbon-soft text-sm">
+                        {price(item.unit_price)} each
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <span className="numeric font-semibold leading-snug">
+                        {price(item.line_total)}
+                      </span>
+                      <Stepper
+                        tone="carbon"
+                        itemName={item.name}
+                        quantity={item.quantity}
+                        disabled={busy}
+                        onChange={(quantity) => actions.onQuantity(item.dish_id, quantity)}
+                      />
+                    </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1.5">
-                    <span className="numeric font-semibold leading-snug">
-                      {price(item.line_total)}
-                    </span>
-                    <Stepper
-                      tone="carbon"
-                      itemName={item.name}
-                      quantity={item.quantity}
-                      disabled={busy}
-                      onChange={(quantity) => actions.onQuantity(item.dish_id, quantity)}
-                    />
-                  </div>
-                </li>
+                </Printed>
               ))}
             </ul>
           )}
@@ -116,10 +128,10 @@ export function Ticket({
                 mine.length > 0 && "border-carbon/25 border-t border-dashed pt-3.5",
               )}
             >
-              <Lines items={theirs} />
+              <Lines items={theirs} change={change} />
             </div>
           )}
-          <Total amount={cart.total} note={budgetNote(cart)} />
+          <Total amount={cart.total} from={change?.from} note={budgetNote(cart)} />
           {cart.issues.map((issue) => (
             <Problem key={`${issue.code}-${issue.message}`}>{issue.message}</Problem>
           ))}
