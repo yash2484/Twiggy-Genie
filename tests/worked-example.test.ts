@@ -44,7 +44,7 @@ const PROMISES: [RegExp, (entry: Entry, amount: number) => boolean][] = [
   [/mild/, ({ dish }) => dish.spiceLevel <= 1],
   [/spicy/, ({ dish }) => dish.spiceLevel >= 3],
   [/from somewhere well rated/, ({ restaurant }) => restaurant.rating >= 4],
-  [/that gets here fast$/, (entry) => etaOf(entry) <= 30],
+  [/that gets here fast$|in 30 minutes$/, (entry) => etaOf(entry) <= 30],
   // Checked against every other dish below.
   [/gets here fastest/, () => true],
 ];

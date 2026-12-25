@@ -100,10 +100,11 @@ function checksOf(search: Search, result: Result, budget: number | null): string
     ...reasons.map(({ n, why }) => ({ verb: "Left out", n, rest: anyOf.format(why) })),
     { verb: "Found", n: total, rest: total === 1 ? "that fits" : "that fit" },
   ];
-  // "Dishes" once is enough. The lines below the first are read with it.
-  return lines.map(({ verb, n, rest }, index) =>
-    [verb, n, index === 0 && (n === 1 ? "dish" : "dishes"), rest].filter(Boolean).join(" "),
-  );
+  // "Dishes" once is enough. "More" because a dish that breaks two rules is only counted under one.
+  return lines.map(({ verb, n, rest }, index) => {
+    const what = index === 0 ? (n === 1 ? "dish" : "dishes") : verb === "Left out" && "more";
+    return [verb, n, what, rest].filter(Boolean).join(" ");
+  });
 }
 
 /** Only what the labels say. Fish has no label, and that rule goes by the dish's name. */

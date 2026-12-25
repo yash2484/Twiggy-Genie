@@ -25,6 +25,12 @@ const MILD = { max_spice: 1 };
 const FAST = { max_eta_minutes: 30 };
 const WELL_RATED = { min_rating: 4 };
 
+/** Close to the sentence the brief opens with. It has an answer in every city. */
+const SPICY_AND_FAST: ExampleQuestion = {
+  question: "Something spicy, up to ₹300, in 30 minutes",
+  search: { max_price: 300, ...SPICY, ...FAST },
+};
+
 interface Meal {
   greeting: string;
   /**
@@ -49,7 +55,11 @@ function mealAt(hour: number, diet: Diet): Meal {
   if (hour >= 11 && hour < 16) {
     return {
       greeting: "Lunch time. What sounds good?",
-      example: { question: "Whatever gets here fastest", search: { sort: "eta" } },
+      // Hardly any Jain dish is spicy, and in Delhi none is.
+      example:
+        diet === "jain"
+          ? { question: "Whatever gets here fastest", search: { sort: "eta" } }
+          : SPICY_AND_FAST,
       starters: ["Something filling for lunch under ₹250"],
     };
   }
@@ -66,11 +76,10 @@ function mealAt(hour: number, diet: Diet): Meal {
   if (hour >= 19 && hour < 23) {
     return {
       greeting: "Dinner time. What are you hungry for?",
-      // Hardly any Jain dish is spicy, and in Delhi none is.
       example:
         diet === "jain"
           ? { question: "Something mild, up to ₹300", search: { max_price: 300, ...MILD } }
-          : { question: "Something spicy, up to ₹300", search: { max_price: 300, ...SPICY } },
+          : SPICY_AND_FAST,
       starters: [
         diet === "nonveg" ? "Biryani for dinner" : "Paneer for dinner, not too spicy",
         "Dinner for two under ₹600",

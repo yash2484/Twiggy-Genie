@@ -78,8 +78,8 @@ describe("worked example", () => {
     );
     expect(checks(result)).toEqual([
       "Left out 67 dishes that list peanut",
-      "Left out 92 that are not veg",
-      "Left out 50 at closed restaurants",
+      "Left out 92 more that are not veg",
+      "Left out 50 more at closed restaurants",
       "Found 41 that fit",
     ]);
     expect(checks(found(41))).toEqual(["Found 41 dishes that fit"]);
@@ -93,8 +93,8 @@ describe("worked example", () => {
     );
     expect(checks(result)).toEqual([
       "Left out 1 dish that lists soy",
-      "Left out 1 that is not marked Jain friendly",
-      "Left out 1 at a closed restaurant",
+      "Left out 1 more that is not marked Jain friendly",
+      "Left out 1 more at a closed restaurant",
       "Found 1 that fits",
     ]);
     expect(checks(found(1))).toEqual(["Found 1 dish that fits"]);
@@ -122,7 +122,7 @@ describe("worked example", () => {
     const search = { max_price: 250, max_eta_minutes: 30 };
     expect(checks(found(5, { price: 20, eta: 8 }), search)).toEqual([
       "Left out 20 dishes over ₹250",
-      "Left out 8 over 30 minutes away",
+      "Left out 8 more over 30 minutes away",
       "Found 5 that fit",
     ]);
     expect(checks(found(5, { price: 20 }), { max_price: 100 }, 100)?.[0]).toBe(
@@ -144,8 +144,8 @@ describe("worked example", () => {
     );
     expect(checks(result, { max_price: 250, max_eta_minutes: 30 })).toEqual([
       "Left out 67 dishes that list peanut",
-      "Left out 92 that are not veg",
-      "Left out 78 over ₹250, over 30 minutes away or at closed restaurants",
+      "Left out 92 more that are not veg",
+      "Left out 78 more over ₹250, over 30 minutes away or at closed restaurants",
       "Found 41 that fit",
     ]);
   });

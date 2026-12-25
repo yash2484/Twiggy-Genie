@@ -103,8 +103,7 @@ function WhenWorked({
         An example with your food rules
       </h2>
       <p className="mt-1 text-ink-soft text-sm leading-snug">
-        A real search for your profile, just now, without AI. It counts each dish once and adds
-        nothing to your ticket.
+        A real search for your profile, just now, without AI. It adds nothing to your ticket.
       </p>
       <div className="mt-4 grid gap-y-4 sm:grid-cols-2 sm:grid-rows-[auto_1fr] sm:gap-x-8">
         <div>
