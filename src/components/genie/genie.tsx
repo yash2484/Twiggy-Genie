@@ -15,7 +15,7 @@ import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
-import { type Chat, chatToShow, worthKeeping } from "./kept-chat";
+import { type Chat, chatToShow, replyOnScreen, worthKeeping } from "./kept-chat";
 import { Message, Thinking } from "./message";
 import { FollowOrder, OrderStep } from "./order-step";
 import { useOrderLines } from "./use-order-lines";
@@ -27,11 +27,10 @@ const transport = new DefaultChatTransport<GenieMessage>({
   // was looking at when they sent it. A "yes" counts only for a question that was on screen.
   prepareSendMessagesRequest: ({ id, messages }) => {
     const message = messages.at(-1);
-    const shown = messages.findLast(({ role }) => role === "assistant");
     const body: ChatRequest = {
       conversation_id: id,
       message: { id: message?.id ?? "", text: textOf(message) },
-      reply_to: shown?.id ?? null,
+      reply_to: replyOnScreen(messages),
     };
     return { body };
   },
@@ -96,6 +95,8 @@ function Conversation({
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
   const answerAloud = useRef(false);
   const { reading, read, hush } = useReadAloud();
+  // A chat also opens without its last reply when the page was left before that arrived.
+  const [lost, setLost] = useState(() => chat.messages.at(-1)?.role === "user");
   const { messages, sendMessage, status, stop, error, clearError } = useChat<GenieMessage>({
     id: chat.id,
     messages: chat.messages,
@@ -108,12 +109,15 @@ function Conversation({
         if (part.data.status === "done") router.refresh();
       }
     },
-    onFinish: ({ message, isAbort, isError }) => {
-      if (answerAloud.current && !isAbort && !isError) read(readable(message));
+    onFinish: ({ message, isAbort }) => {
+      // A connection can also end early without an error.
+      const whole = message.metadata?.unfinished === false;
+      setLost(!whole && !isAbort);
+      if (answerAloud.current && whole) read(readable(message));
     },
   });
   const busy = status === "submitted" || status === "streaming";
-  useEffect(() => onChange(worthKeeping(messages, busy)));
+  useEffect(() => onChange(worthKeeping(messages)));
   const { lines, toFollow } = useOrderLines(messages, busy, orders);
   useFollowNewest(messages, busy, lines.length);
 
@@ -126,6 +130,7 @@ function Conversation({
 
   function send(text: string, spoken = false) {
     clearError();
+    setLost(false);
     hush();
     answerAloud.current = spoken;
     void sendMessage({ text });
@@ -180,7 +185,7 @@ function Conversation({
                   .map((line) => <OrderStep key={line.key} line={line} />),
               ];
             })}
-            {error && <LostReply onRetry={() => send(textOf(lastAsked))} />}
+            {(error || lost) && <LostReply onRetry={() => send(textOf(lastAsked))} />}
           </div>
           {/* Only here: an empty chat reports nothing, so it needs no streams. */}
           {toFollow.map((order) => (

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, type SQL } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import type { Order, ToolArgs } from "@/contract/tools";
 import { paiseToRupees } from "@/domain/money";
@@ -62,19 +62,18 @@ export async function listOrders(ctx: CommerceContext): Promise<Order[]> {
 }
 
 /**
- * The order a quoted ticket has become, if any. An order that took two yeses belongs to the second
- * quote, so this looks for any quote of the same ticket.
+ * The user's latest order since they were shown this quote, if any. Not only an order of the quote
+ * itself: they may have changed the ticket first, and a large order carries the id of a second quote.
  */
-export async function orderOfQuote(ctx: CommerceContext, quoteId: string): Promise<Order | null> {
-  const ticket = ctx.db
-    .select({ version: quotes.cartVersion })
+export async function orderSinceQuote(
+  ctx: CommerceContext,
+  quoteId: string,
+): Promise<Order | null> {
+  const asked = ctx.db
+    .select({ at: quotes.createdAt })
     .from(quotes)
     .where(and(eq(quotes.id, quoteId), eq(quotes.userId, ctx.userId)));
-  const sameTicket = ctx.db
-    .select({ id: quotes.id })
-    .from(quotes)
-    .where(and(eq(quotes.userId, ctx.userId), inArray(quotes.cartVersion, ticket)));
-  const [row] = await ownOrders(ctx.db, ctx.userId, inArray(orders.quoteId, sameTicket)).limit(1);
+  const [row] = await ownOrders(ctx.db, ctx.userId, gte(orders.placedAt, asked)).limit(1);
   return row ? toOrder(row.order, row.restaurantName, ctx.now()) : null;
 }
 

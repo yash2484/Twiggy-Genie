@@ -44,7 +44,15 @@ Genie's replies in these checks came from a scripted stand-in, so no credit was 
 | "No thanks" after ordering with the ticket's button got "I have not ordered anything" | Genie says that the order went through, and how to cancel it                                                       |
 | The browser's Back button brought back an old chat, or the empty start screen         | The chat is as it was left. A reply that was cut off by leaving is not shown as if it were whole                   |
 
-After the fixes 1,348 tests and 329 black-box checks passed, with lint, types and the build. The four fixes were also seen in a browser on the production build.
+**Second independent review, of those fixes (`f488ceb`): FAIL.** Another new Opus 5.6 agent passed the first two and the rest of the app, and found that the other two did not go far enough:
+
+- After changing the ticket and then ordering with its button, "No thanks" was still told that nothing was ordered. Genie now looks for any order placed since it asked.
+- When the connection broke just before Genie's question arrived, a "yes" still answered that question, which nobody had seen. The page now tells the server which reply it has only when the end of that reply has arrived. This fault was older than the pull request.
+- Found while testing the second fix: a reply that stopped early without an error got no warning. It now says that the reply did not arrive, also after Back.
+
+After these fixes 1,353 tests and 329 black-box checks passed, with lint, types and the build. In a browser on the production build, "yes" after a cut-off question placed no order, both on the same page and after Back.
+
+**An outside assistant over MCP.** A small model (Claude Haiku 5.5) that had not seen the app got only the eight tools and 15 orders in plain words, on the local build: allergy, diet, Jain and budget traps, a second yes, a closed kitchen, planted instructions, a change of mind. All 15 ended as they should and no rule was broken, checked against the dataset. One task was run twice, because the test script had cut off the tool list. It showed one weakness, not fixed yet: a filter name that does not exist is ignored without a word.
 
 ## 25 Dec 2026: Explore and menus, PR 10, merged at `24544bd`
 

@@ -25,7 +25,7 @@ import {
 } from "@/contract/tools";
 import { holdsAllergy } from "@/domain/allergens";
 import { allergyInNote, coversNote } from "@/domain/allergy-note";
-import { cartVersion, orderOfQuote } from "../commerce";
+import { cartVersion, orderSinceQuote } from "../commerce";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
 import { logUnexpected } from "../errors";
@@ -131,7 +131,7 @@ export async function takeTurn(
   const messageId = randomUUID();
   // The browser's clock may be wrong, so the chat learns from here when it began.
   const at = turn.history.at(-1)?.at.toISOString();
-  write({ type: "start", messageId, messageMetadata: { at } });
+  write({ type: "start", messageId, messageMetadata: { at, unfinished: true } });
   const run = new Turn(turn, deps, new ReplyWriter(write));
   const question = await run.answer();
   // A browser that left may still show the start of this reply, but not the question it ends on. Under
@@ -151,7 +151,7 @@ export async function takeTurn(
     logUnexpected("storing a Genie reply", error);
     if (question) run.doubtQuestion();
   }
-  write({ type: "finish", messageMetadata: { metrics: run.metrics() } });
+  write({ type: "finish", messageMetadata: { metrics: run.metrics(), unfinished: false } });
 }
 
 class Turn {
@@ -353,7 +353,7 @@ class Turn {
   /** The ticket has a button for the same question, so a no can come after a yes. */
   async #leaveUnplaced(confirmationId: string): Promise<null> {
     const { db, now } = this.deps;
-    const order = await orderOfQuote({ db, userId: this.turn.userId, now }, confirmationId);
+    const order = await orderSinceQuote({ db, userId: this.turn.userId, now }, confirmationId);
     if (order) this.#showOrder(order);
     this.reply.say(order ? this.#lines.placedAnyway(order) : this.#lines.notPlaced);
     return null;

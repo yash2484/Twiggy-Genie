@@ -102,8 +102,8 @@ export const LINES: Record<Language, Lines> = {
       "Okay, I have not ordered anything. Your ticket is still here if you want to change it.",
     placedAnyway: (order) =>
       order.status === "CANCELLED"
-        ? `That order from ${order.restaurant_name} is cancelled, so nothing is coming.`
-        : `That order from ${order.restaurant_name} has already gone through. ${
+        ? `Your order from ${order.restaurant_name} is cancelled, so nothing is coming.`
+        : `Your order from ${order.restaurant_name} has already gone through. ${
             order.cancellable
               ? "If you do not want it, tell me to cancel it before the kitchen starts cooking."
               : "The kitchen has started on it, so it can no longer be cancelled."
@@ -158,8 +158,8 @@ export const LINES: Record<Language, Lines> = {
       "Theek hai, kuch order nahi kiya. Aapka ticket yahin hai, jo badalna ho bata dijiye.",
     placedAnyway: (order) =>
       order.status === "CANCELLED"
-        ? `${order.restaurant_name} ka woh order cancel ho chuka hai, kuch nahi aa raha.`
-        : `${order.restaurant_name} se woh order ho chuka hai. ${
+        ? `${order.restaurant_name} wala order cancel ho chuka hai, kuch nahi aa raha.`
+        : `${order.restaurant_name} se aapka order ho chuka hai. ${
             order.cancellable
               ? "Nahi chahiye to kitchen shuru hone se pehle 'cancel kar do' bol dijiye."
               : "Kitchen ne shuru kar diya hai, isliye ab cancel nahi ho sakta."

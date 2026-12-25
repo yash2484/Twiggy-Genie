@@ -16,9 +16,15 @@ export function chatToShow(loaded: Chat, kept: Chat | null): Chat {
 }
 
 /**
- * What may be shown again later. Not half a reply: the server finishes it without this page, and it
- * may end on a question that nobody here has read, while a "yes" would still answer it.
+ * The reply a new message answers. Half a reply does not count: the server may have finished it with
+ * a question that never got here, and a "yes" would answer that.
  */
-export function worthKeeping(messages: GenieMessage[], writing: boolean): GenieMessage[] {
-  return writing && messages.at(-1)?.role === "assistant" ? messages.slice(0, -1) : messages;
+export function replyOnScreen(messages: GenieMessage[]): string | null {
+  const last = messages.findLast(({ role }) => role === "assistant");
+  return last && !last.metadata?.unfinished ? last.id : null;
+}
+
+/** What Back may show again. Without the page it was written on, half a reply looks like a whole one. */
+export function worthKeeping(messages: GenieMessage[]): GenieMessage[] {
+  return messages.at(-1)?.metadata?.unfinished ? messages.slice(0, -1) : messages;
 }

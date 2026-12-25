@@ -188,7 +188,7 @@ npm run dev                    # http://localhost:3000
 Put a [Claude Console](https://platform.claude.com) key in `GENIE_API_KEY` to talk to Genie. Without one, Genie says it is offline and the rest works. For another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`.
 
 ```sh
-npm test                       # 1,348 unit and integration tests, on a separate database
+npm test                       # 1,353 unit and integration tests, on a separate database
 npm run test:conformance       # 329 black-box checks of the running app
 npm run lint && npm run typecheck
 ```
