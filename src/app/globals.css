@@ -20,7 +20,7 @@
   --color-line: oklch(0.9 0.01 158);
   --color-line-strong: oklch(0.8 0.015 158);
 
-  /* The order pad. Used only on the ticket */
+  /* The order pad. Used only on the ticket, apart from the carbon stamps of an order in the chat */
   --color-canary: oklch(0.955 0.085 101);
   --color-canary-edge: oklch(0.86 0.12 97);
   --color-pink: oklch(0.905 0.06 4);

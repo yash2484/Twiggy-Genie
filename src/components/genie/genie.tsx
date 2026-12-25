@@ -8,12 +8,15 @@ import { useEffect, useRef, useState } from "react";
 import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
+import type { Order } from "@/contract/tools";
 import { hasPhoto } from "../food/dish-photo";
 import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
 import { Message, Thinking } from "./message";
+import { FollowOrder, OrderStep } from "./order-step";
+import { useOrderLines } from "./use-order-lines";
 import { type Example, Starters, WorkedExample } from "./worked-example";
 
 const transport = new DefaultChatTransport<GenieMessage>({
@@ -51,6 +54,8 @@ function readable(message: GenieMessage): string {
 
 export interface GenieProps {
   conversation: { id: string; messages: GenieMessage[] };
+  /** Orders with a step in this chat, and any still on its way. */
+  orders: Order[];
   greeting: string;
   starters: string[];
   example: Example;
@@ -70,6 +75,7 @@ export function Genie({ conversation, ...opening }: GenieProps) {
 
 function Conversation({
   conversation,
+  orders,
   greeting,
   starters,
   example,
@@ -99,7 +105,8 @@ function Conversation({
     },
   });
   const busy = status === "submitted" || status === "streaming";
-  useFollowNewest(messages, busy);
+  const { lines, toFollow } = useOrderLines(messages, busy, orders);
+  useFollowNewest(messages, busy, lines.length);
 
   function applyUpdate(update: TicketUpdate) {
     if (update.kind === "cart") applyCart(update.cart);
@@ -145,21 +152,31 @@ function Conversation({
             aria-label="Conversation"
             className="flex-1 space-y-7 pt-2 pb-8 [--covered:calc(var(--dock-height,0px)+var(--composer-height,0px))]"
           >
-            {messages.map((message, index) => {
+            {/* One flat list. A step moved to another parent would land, and be read out, again. */}
+            {messages.flatMap((message, index) => {
               const last = index === messages.length - 1;
-              return (
+              return [
                 <Message
                   key={message.id}
                   message={message}
                   live={last && busy}
                   photoNote={index === photoNoteAt}
                   onChoose={last && !busy ? (choice) => send(choice) : null}
-                />
-              );
+                />,
+                last && status === "submitted" && message.role === "user" && (
+                  <Thinking key="thinking" />
+                ),
+                ...lines
+                  .filter(({ after }) => after === message.id)
+                  .map((line) => <OrderStep key={line.key} line={line} />),
+              ];
             })}
-            {status === "submitted" && messages.at(-1)?.role === "user" && <Thinking />}
             {error && <LostReply onRetry={() => send(textOf(lastAsked))} />}
           </div>
+          {/* Only here: an empty chat reports nothing, so it needs no streams. */}
+          {toFollow.map((order) => (
+            <FollowOrder key={order.order_id} order={order} />
+          ))}
         </div>
       )}
       {/* The same box in both states, so what is typed and the focus survive the first message. */}
@@ -203,7 +220,7 @@ function LostReply({ onRetry }: { onRetry: () => void }) {
 }
 
 /** Keeps the newest line in view while Genie writes, unless the user has scrolled up to read. */
-function useFollowNewest(messages: GenieMessage[], busy: boolean) {
+function useFollowNewest(messages: GenieMessage[], busy: boolean, orderLines: number) {
   const following = useRef(true);
   useEffect(() => {
     const onScroll = () => {
@@ -219,4 +236,10 @@ function useFollowNewest(messages: GenieMessage[], busy: boolean) {
       window.scrollTo({ top: document.documentElement.scrollHeight });
     }
   }, [messages, busy]);
+  // On its own, because a step must never pull someone down who has scrolled up while Genie thinks.
+  useEffect(() => {
+    if (following.current && orderLines > 0) {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+    }
+  }, [orderLines]);
 }

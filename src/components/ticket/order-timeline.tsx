@@ -3,7 +3,8 @@ import type { Order, OrderStatus } from "@/contract/tools";
 import { clockTime } from "../food/format";
 import { cn } from "../ui/cn";
 
-const STEP: Record<OrderStatus, { label: string; now: string }> = {
+/** The words for each step, on the ticket and in the chat. */
+export const STEP: Record<OrderStatus, { label: string; now: string }> = {
   PLACED: { label: "Placed", now: "Waiting for the restaurant to accept" },
   ACCEPTED: { label: "Accepted", now: "The restaurant has your order" },
   PREPARING: { label: "Preparing", now: "Your food is being cooked" },
@@ -15,16 +16,19 @@ const STEP: Record<OrderStatus, { label: string; now: string }> = {
 export function OrderTimeline({
   order,
   to = "you",
+  quiet = false,
 }: {
   order: Pick<Order, "status" | "timeline">;
   /** Who it is being delivered to. In a group order that is the host. */
   to?: string;
+  /** The chat beside it announces the same steps, and a screen reader should hear them once. */
+  quiet?: boolean;
 }) {
   const steps = order.timeline;
   const current = steps.findLastIndex((step) => step.reached);
   return (
     <div>
-      <p role="status" className="font-semibold text-lg leading-tight">
+      <p role={quiet ? undefined : "status"} className="font-semibold text-lg leading-tight">
         {order.status === "OUT_FOR_DELIVERY" ? `On the way to ${to}` : STEP[order.status].now}
       </p>
       <ol className="mt-3">
