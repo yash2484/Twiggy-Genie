@@ -11,7 +11,8 @@ export function useCoveredHeight(name: `--${string}`): RefObject<HTMLDivElement 
     const observer = new ResizeObserver(() => {
       document.documentElement.style.setProperty(name, `${cover.offsetHeight}px`);
     });
-    observer.observe(cover);
+    // Its padding covers the page too.
+    observer.observe(cover, { box: "border-box" });
     return () => observer.disconnect();
   }, [name]);
   return ref;
