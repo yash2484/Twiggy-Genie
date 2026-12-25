@@ -11,7 +11,7 @@ export { cartVersion } from "./cart";
 export type { CommerceContext } from "./context";
 export { closeGroup, openGroup, removeFriend, viewGroup } from "./group";
 export { findInvitation, joinGroup, pickDish, viewJoinedGroup } from "./join";
-export { listOrders } from "./orders";
+export { listOrders, orderSinceQuote } from "./orders";
 
 /**
  * One function per tool. MCP and REST only parse input and shape responses around these. Each

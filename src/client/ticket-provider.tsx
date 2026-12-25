@@ -24,6 +24,7 @@ import {
   quoteInFront,
   remember,
 } from "./ticket-memory";
+import { type CartChanges, useCartChange } from "./use-cart-change";
 import { GROUP_POLL_MS, useOpenGroup } from "./use-group";
 import { orderKey, useLiveOrder } from "./use-live-order";
 
@@ -32,6 +33,8 @@ type CartEdit = ToolInput<"add_to_cart">;
 interface TicketContextValue {
   cart: Cart | undefined;
   state: TicketState;
+  /** What the last change of the cart moved, for the ticket and the phone strip to show. */
+  changes: CartChanges;
   busy: boolean;
   problem: string | null;
   /** Repeats the refused quantity with the user's leave to pass their limit. Null when that is not why. */
@@ -51,6 +54,13 @@ interface TicketContextValue {
   showOrder: (order: Order) => void;
   /** Goes up each time the user asks to see the ticket. */
   reveals: number;
+  /** Every order this page has heard of since it loaded, as it was then. */
+  heardOrders: Order[];
+  /** The order the ticket follows. Whoever follows others leaves this one to it. */
+  followedId: string | null;
+  /** The chat announces the steps of every order, so the ticket beside it need not. */
+  chatReports: boolean;
+  setChatReports: (reports: boolean) => void;
 }
 
 const TicketContext = createContext<TicketContextValue | null>(null);
@@ -76,6 +86,8 @@ export function TicketProvider({
   const [memory, tell] = useReducer(remember, activeOrder?.order_id ?? null, emptyMemory);
   const { quote, doubt, checkedAt } = memory;
   const [reveals, setReveals] = useState(0);
+  const [heardOrders, setHeardOrders] = useState<Order[]>([]);
+  const [chatReports, setChatReports] = useState(false);
   /** An order was just placed from this cart, and we have not read what is left of it. */
   const [cartInDoubt, setCartInDoubt] = useState(false);
 
@@ -87,6 +99,8 @@ export function TicketProvider({
     refetchInterval: group || doubt?.quote ? GROUP_POLL_MS : false,
   });
   const order = useLiveOrder(memory.orderId, activeOrder);
+  // Kept here, outside the states of the ticket and both of its copies.
+  const changes = useCartChange(cart);
 
   const applyCart = useCallback(
     async (next: Cart) => {
@@ -110,6 +124,7 @@ export function TicketProvider({
     (next: Order) => {
       queryClient.setQueryData(orderKey(next.order_id), next);
       tell({ type: "ordered", order: next });
+      setHeardOrders((all) => [next, ...all.filter((one) => one.order_id !== next.order_id)]);
       setCartInDoubt(true);
       void queryClient
         .invalidateQueries({ queryKey: CART_KEY })
@@ -281,6 +296,7 @@ export function TicketProvider({
       value={{
         cart,
         state,
+        changes,
         reveals,
         busy,
         problem: problemToShow(memory),
@@ -293,6 +309,10 @@ export function TicketProvider({
         applyOrder,
         doubtQuote,
         showOrder,
+        heardOrders,
+        followedId: memory.orderId,
+        chatReports,
+        setChatReports,
       }}
     >
       {children}

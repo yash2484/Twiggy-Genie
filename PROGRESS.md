@@ -4,19 +4,59 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                                                          |
-| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                                                   |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                                                      |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                                               |
-| 3. Genie                          | **INCONCLUSIVE**  | Reviewed, merged and run with the real model at `574e259`. The two fixes after that have not run with it |
-| 4. Evals, deployment, walkthrough | In progress       | 39 of 40 evals, and the failure is fixed. Neon, Vercel                                                   |
+| Phase                         | Gate             | What it rests on, and what is missing                                                                                                      |
+| ----------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0. Baseline and seed          | **PASS**         | CI passed at `d6a9c4a`                                                                                                                     |
+| 1. Commerce rules, eval token | **PASS**         | Passed at `d6a9c4a`                                                                                                                        |
+| 2. Checkout and MCP           | **PASS**         | Passed at `d6a9c4a`. On the live site, 329 of 329 black-box checks passed on 24 Dec                                                        |
+| 3. Genie                      | **INCONCLUSIVE** | Reviewed and merged. All 40 evals passed on the live site on 24 Dec. The two fixes after the last review were checked only by their author |
+| 4. Evals and deployment       | Done, unreviewed | Live since 24 Dec on Vercel and Neon                                                                                                       |
+| 5. Submission and walkthrough | Open             | The form, then the interview                                                                                                               |
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
-## 25 Dec 2026: Explore and menus, on `feat/explore-groups-and-rail`
+## 25 Dec 2026: personal add-ons
 
-Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge. It is PR 10.
+Yash chose three ideas out of seven and asked for them as one pull request. Three agents built one part each. The orchestrator set the design, joined the parts and checked them together.
+
+- **A dish prints onto the ticket.** Its row opens and inks in from the left, and the total counts to its new amount. On phones the strip names the dish.
+- **The order reports back in the chat.** The brief asks for tracking "pushed into the chat". Each step now arrives there as a stamp with its time, whoever placed the order. It keeps its place after a reload. The ticket and the chat share one stream per order.
+- **The empty chat shows one worked example.** It is the real search for this visitor's food rules, with no model and nothing written. At lunch and dinner it answers "Something spicy, up to ₹300, in 30 minutes", close to the brief's opening sentence.
+- Also fixed: Genie's message box covered the lowest 12 px of a refusal, a note from the last review.
+
+| Author's check                                                           | Result                                                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| All tests, lint, types, build                                            | 1,338 passed, the rest pass                                                                                  |
+| The example in 6 cities, 4 diets, 5 times of day and 4 sets of allergies | Every dish keeps the rules and the words of its question, or there is no example                             |
+| Chat to delivery in a browser on the production build                    | Steps arrive in order, stay in place after a reload, and one lands under a reply that is still being written |
+| Two orders at once                                                       | Both report, with one stream each and the restaurant named                                                   |
+| The stream blocked                                                       | Falls back to asking. Accepted showed after 15.8 s and Preparing after 61.3 s                                |
+| Page load, a quote and back, other pages                                 | Nothing prints or flashes again                                                                              |
+
+Genie's replies in these checks came from a scripted stand-in, so no credit was used. **Not checked:** a real phone, Safari, Firefox and a screen reader.
+
+**First independent review: FAIL.** A new Opus 5.6 agent that wrote none of it checked `bdd60fb` against five criteria. Four passed. The other failed because the "Placed" stamp of an order from the ticket's button was gone after a reload, once Genie had been asked about that order. The review also found three older faults. All four are fixed:
+
+| Found                                                                                 | Now                                                                                                                |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| The "Placed" stamp vanished on a later page load                                      | Only a report above the stamp replaces it                                                                          |
+| Tracking stopped when a network held the stream back without closing it               | An overdue step is asked for. With the stream held or cut, Accepted showed after 17.8 s and Preparing after 62.9 s |
+| "No thanks" after ordering with the ticket's button got "I have not ordered anything" | Genie says that the order went through, and how to cancel it                                                       |
+| The browser's Back button brought back an old chat, or the empty start screen         | The chat is as it was left. A reply that was cut off by leaving is not shown as if it were whole                   |
+
+**Second independent review, of those fixes (`f488ceb`): FAIL.** Another new Opus 5.6 agent passed the first two and the rest of the app, and found that the other two did not go far enough:
+
+- After changing the ticket and then ordering with its button, "No thanks" was still told that nothing was ordered. Genie now looks for any order placed since it asked.
+- When the connection broke just before Genie's question arrived, a "yes" still answered that question, which nobody had seen. The page now tells the server which reply it has only when the end of that reply has arrived. This fault was older than the pull request.
+- Found while testing the second fix: a reply that stopped early without an error got no warning. It now says that the reply did not arrive, also after Back.
+
+After these fixes 1,353 tests and 329 black-box checks passed, with lint, types and the build. In a browser on the production build, "yes" after a cut-off question placed no order, both on the same page and after Back.
+
+**An outside assistant over MCP.** A small model (Claude Haiku 5.5) that had not seen the app got only the eight tools and 15 orders in plain words, on the local build: allergy, diet, Jain and budget traps, a second yes, a closed kitchen, planted instructions, a change of mind. All 15 ended as they should and no rule was broken, checked against the dataset. One task was run twice, because the test script had cut off the tool list. It showed one weakness, not fixed yet: a filter name that does not exist is ignored without a word.
+
+## 25 Dec 2026: Explore and menus, PR 10, merged at `24544bd`
+
+Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge.
 
 - **Repeated dishes are grouped.** Every restaurant lists 25 dishes, but a median of 6 different ones (4 to 8). Of 696 groups in the dataset, none mixes diet, allergens or Jain status, and the code would keep such a pair apart. Friends in a group order see the same menu.
 - **Filters are a panel on wide screens and a sheet on narrower ones.** Each restaurant's dishes scroll sideways.
@@ -42,6 +82,14 @@ Fixed after both reviews, and seen in a browser on the production build:
 - Chrome 145 shows the message too. That version ignores the bars when it scrolls something into view.
 - After two quick adds the focus stays with the second dish.
 - Versions that share a name and a price now have different button names for a screen reader. In 285 of 696 dishes they were the same. Two dishes still have versions with nothing at all to tell them apart.
+
+**Third independent review, of the second fix (`db3a9cc`): PASS**, nothing blocking. CI passed on the same revision, and PR 10 was merged. On the live site, a guest can add a dish, sees why a second restaurant is refused on a phone, and can open the versions of a dish. Genie was not used for that check.
+
+Minor notes from that review, not fixed yet:
+
+- Genie's message box covers the lowest 12 px of a refusal on a laptop, and 4 px on a phone. The text and the buttons stay usable. `useCoveredHeight` should watch the border box.
+- When the cart loads more than about 2.5 s late on a phone, the ticket strip can appear over the buttons of a refusal. One old refusal can also stay on screen then.
+- A refusal can go when an earlier, slower add is confirmed after it.
 
 **Not done:** a real phone, Safari, Firefox and a screen reader.
 

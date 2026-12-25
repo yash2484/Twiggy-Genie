@@ -176,7 +176,7 @@ Each links to its reasons, cost and limits.
 
 **Order status has no worker.** The step times are written when the order is placed. Nothing can fall behind while a free-tier app sleeps. Real restaurants would write those times instead, and the reading side would not change.
 
-**Live tracking holds a connection open.** The browser listens with server-sent events and falls back to polling. Each stream ends itself and reconnects, because serverless hosts limit how long a request may run.
+**Live tracking holds a connection open.** The browser listens with server-sent events and asks by itself when a step is overdue, because a proxy can hold a stream back without closing it. The ticket and the chat share one stream per moving order. Each stream ends itself and reconnects, because serverless hosts limit how long a request may run.
 
 ## Assumptions
 

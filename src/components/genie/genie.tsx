@@ -5,15 +5,21 @@ import { DefaultChatTransport } from "ai";
 import { SquarePen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useKeptChat } from "@/client/chat-keeper";
 import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
+import type { Order } from "@/contract/tools";
 import { hasPhoto } from "../food/dish-photo";
 import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
+import { type Chat, chatToShow, replyOnScreen, worthKeeping } from "./kept-chat";
 import { Message, Thinking } from "./message";
+import { FollowOrder, OrderStep } from "./order-step";
+import { useOrderLines } from "./use-order-lines";
+import { type Example, Starters, WorkedExample } from "./worked-example";
 
 const transport = new DefaultChatTransport<GenieMessage>({
   api: "/api/chat",
@@ -21,11 +27,10 @@ const transport = new DefaultChatTransport<GenieMessage>({
   // was looking at when they sent it. A "yes" counts only for a question that was on screen.
   prepareSendMessagesRequest: ({ id, messages }) => {
     const message = messages.at(-1);
-    const shown = messages.findLast(({ role }) => role === "assistant");
     const body: ChatRequest = {
       conversation_id: id,
       message: { id: message?.id ?? "", text: textOf(message) },
-      reply_to: shown?.id ?? null,
+      reply_to: replyOnScreen(messages),
     };
     return { body };
   },
@@ -49,30 +54,40 @@ function readable(message: GenieMessage): string {
 }
 
 export interface GenieProps {
-  conversation: { id: string; messages: GenieMessage[] };
+  chat: Chat;
+  /** Orders with a step in this chat, and any still on its way. */
+  orders: Order[];
   greeting: string;
   starters: string[];
+  example: Example;
 }
 
-export function Genie({ conversation, greeting, starters }: GenieProps) {
-  const [current, setCurrent] = useState(conversation);
+export function Genie({ chat, ...opening }: GenieProps) {
+  const kept = useKeptChat();
+  const [current, setCurrent] = useState(() => chatToShow(chat, kept.current));
+  const { loadedAt } = chat;
   return (
     <Conversation
       key={current.id}
-      conversation={current}
-      greeting={greeting}
-      starters={starters}
-      onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [] })}
+      chat={current}
+      {...opening}
+      onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [], loadedAt })}
+      onChange={(messages) => {
+        kept.current = { id: current.id, messages, loadedAt };
+      }}
     />
   );
 }
 
 function Conversation({
-  conversation,
+  chat,
+  orders,
   greeting,
   starters,
+  example,
   onNew,
-}: GenieProps & { onNew: () => void }) {
+  onChange,
+}: GenieProps & { onNew: () => void; onChange: (messages: GenieMessage[]) => void }) {
   const router = useRouter();
   const { applyCart, applyQuote, applyOrder, doubtQuote } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -80,9 +95,11 @@ function Conversation({
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
   const answerAloud = useRef(false);
   const { reading, read, hush } = useReadAloud();
+  // A chat also opens without its last reply when the page was left before that arrived.
+  const [lost, setLost] = useState(() => chat.messages.at(-1)?.role === "user");
   const { messages, sendMessage, status, stop, error, clearError } = useChat<GenieMessage>({
-    id: conversation.id,
-    messages: conversation.messages,
+    id: chat.id,
+    messages: chat.messages,
     transport,
     throttle: 40,
     onData: (part) => {
@@ -92,12 +109,17 @@ function Conversation({
         if (part.data.status === "done") router.refresh();
       }
     },
-    onFinish: ({ message, isAbort, isError }) => {
-      if (answerAloud.current && !isAbort && !isError) read(readable(message));
+    onFinish: ({ message, isAbort }) => {
+      // A connection can also end early without an error.
+      const whole = message.metadata?.unfinished === false;
+      setLost(!whole && !isAbort);
+      if (answerAloud.current && whole) read(readable(message));
     },
   });
   const busy = status === "submitted" || status === "streaming";
-  useFollowNewest(messages, busy);
+  useEffect(() => onChange(worthKeeping(messages)));
+  const { lines, toFollow } = useOrderLines(messages, busy, orders);
+  useFollowNewest(messages, busy, lines.length);
 
   function applyUpdate(update: TicketUpdate) {
     if (update.kind === "cart") applyCart(update.cart);
@@ -108,6 +130,7 @@ function Conversation({
 
   function send(text: string, spoken = false) {
     clearError();
+    setLost(false);
     hush();
     answerAloud.current = spoken;
     void sendMessage({ text });
@@ -143,21 +166,31 @@ function Conversation({
             aria-label="Conversation"
             className="flex-1 space-y-7 pt-2 pb-8 [--covered:calc(var(--dock-height,0px)+var(--composer-height,0px))]"
           >
-            {messages.map((message, index) => {
+            {/* One flat list. A step moved to another parent would land, and be read out, again. */}
+            {messages.flatMap((message, index) => {
               const last = index === messages.length - 1;
-              return (
+              return [
                 <Message
                   key={message.id}
                   message={message}
                   live={last && busy}
                   photoNote={index === photoNoteAt}
                   onChoose={last && !busy ? (choice) => send(choice) : null}
-                />
-              );
+                />,
+                last && status === "submitted" && message.role === "user" && (
+                  <Thinking key="thinking" />
+                ),
+                ...lines
+                  .filter(({ after }) => after === message.id)
+                  .map((line) => <OrderStep key={line.key} line={line} />),
+              ];
             })}
-            {status === "submitted" && messages.at(-1)?.role === "user" && <Thinking />}
-            {error && <LostReply onRetry={() => send(textOf(lastAsked))} />}
+            {(error || lost) && <LostReply onRetry={() => send(textOf(lastAsked))} />}
           </div>
+          {/* Only here: an empty chat reports nothing, so it needs no streams. */}
+          {toFollow.map((order) => (
+            <FollowOrder key={order.order_id} order={order} />
+          ))}
         </div>
       )}
       {/* The same box in both states, so what is typed and the focus survive the first message. */}
@@ -177,19 +210,10 @@ function Conversation({
         />
       </div>
       {empty && (
-        <ul className="mt-5 divide-y divide-line border-line border-y">
-          {starters.map((starter) => (
-            <li key={starter}>
-              <button
-                type="button"
-                onClick={() => send(starter)}
-                className="flex min-h-13 w-full items-center px-1 text-left font-medium text-leaf-800 text-lg transition-colors hover:bg-leaf-100"
-              >
-                {starter}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <Starters starters={starters} example={example} onChoose={send} />
+          <WorkedExample example={example} onTry={send} />
+        </>
       )}
     </div>
   );
@@ -210,7 +234,7 @@ function LostReply({ onRetry }: { onRetry: () => void }) {
 }
 
 /** Keeps the newest line in view while Genie writes, unless the user has scrolled up to read. */
-function useFollowNewest(messages: GenieMessage[], busy: boolean) {
+function useFollowNewest(messages: GenieMessage[], busy: boolean, orderLines: number) {
   const following = useRef(true);
   useEffect(() => {
     const onScroll = () => {
@@ -226,4 +250,10 @@ function useFollowNewest(messages: GenieMessage[], busy: boolean) {
       window.scrollTo({ top: document.documentElement.scrollHeight });
     }
   }, [messages, busy]);
+  // On its own, because a step must never pull someone down who has scrolled up while Genie thinks.
+  useEffect(() => {
+    if (following.current && orderLines > 0) {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+    }
+  }, [orderLines]);
 }

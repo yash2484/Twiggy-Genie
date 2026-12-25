@@ -7,9 +7,14 @@ import { api } from "./api";
 
 export const orderKey = (orderId: string) => ["order", orderId];
 
+/** After a step is due, how long to wait before asking for it. */
+const ASK_AFTER_MS = 400;
+/** The same while a stream is open or being opened, which has the step first if it works at all. */
+const STREAM_LATE_MS = 3_000;
+
 /**
- * Follows an order over server-sent events. If the stream cannot be opened at all, it asks again
- * just after the next step is due, so the ticket keeps moving either way.
+ * Follows an order over server-sent events. A stream can also fail without saying so, behind a proxy
+ * that holds it back, so a step that is overdue is always asked for. Every answer restarts the wait.
  */
 export function useLiveOrder(orderId: string | null, initial: Order | null): Order | undefined {
   const queryClient = useQueryClient();
@@ -21,7 +26,8 @@ export function useLiveOrder(orderId: string | null, initial: Order | null): Ord
     initialData: initial?.order_id === orderId ? (initial ?? undefined) : undefined,
     refetchInterval: ({ state }) => {
       const seconds = state.data?.next_status_in_seconds;
-      return !streamFailed || seconds == null ? false : seconds * 1000 + 400;
+      if (seconds == null) return false;
+      return seconds * 1000 + (streamFailed ? ASK_AFTER_MS : STREAM_LATE_MS);
     },
   });
   const moving = order ? order.next_status !== null : false;

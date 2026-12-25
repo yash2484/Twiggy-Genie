@@ -75,7 +75,7 @@ In order of priority: **M** is a must-have in the brief, **G** is good to have, 
 | **M6** Evals                | One command plays all 40 requests. The brief asks for 25                                                                                          | [`evals`](evals)                                   |
 | **G1** Streaming and trace  | Replies stream in, with each tool call as a readable line and its time                                                                            | [`reply-writer`](src/server/agent/reply-writer.ts) |
 | **G2** Memory               | Knows your usual dishes from past orders. Keeps taste notes that you can see and delete                                                           | [`memory`](src/server/agent/memory.ts)             |
-| **G3** Live tracking        | The server pushes each step of the order to the ticket beside the chat                                                                            | [`use-live-order`](src/client/use-live-order.ts)   |
+| **G3** Live tracking        | The server pushes each step of the order into the chat and onto the ticket beside it                                                              | [`use-live-order`](src/client/use-live-order.ts)   |
 | **Bonus** Voice             | Speak a message and hear the answer, in browsers with speech recognition                                                                          | [`use-dictation`](src/client/use-dictation.ts)     |
 | **Bonus** Hinglish          | Write in Hinglish or Hindi, and it answers in Hinglish                                                                                            | [`instructions`](src/server/agent/instructions.ts) |
 | **Bonus** Group orders      | Friends add dishes from a link. Each friend's own food rules apply, and the host never sees them                                                  | [`group`](src/server/commerce/group.ts)            |
@@ -188,7 +188,7 @@ npm run dev                    # http://localhost:3000
 Put a [Claude Console](https://platform.claude.com) key in `GENIE_API_KEY` to talk to Genie. Without one, Genie says it is offline and the rest works. For another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`.
 
 ```sh
-npm test                       # 1,264 unit and integration tests, on a separate database
+npm test                       # 1,353 unit and integration tests, on a separate database
 npm run test:conformance       # 329 black-box checks of the running app
 npm run lint && npm run typecheck
 ```

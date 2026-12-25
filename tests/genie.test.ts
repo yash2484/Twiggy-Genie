@@ -443,6 +443,19 @@ describe("a yes to a quote that was already used", () => {
 });
 
 describe("a no", () => {
+  const askedToPlace = async (price = 400) => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    const quantity = Math.ceil(price / dish.price);
+    const asked = await chat.send("add it", [add(dish.dish_id, { quantity }), { say: "Added." }]);
+    const [quote] = ticketsIn(asked.chunks).flatMap((update) =>
+      update.kind === "quote" ? [update.quote] : [],
+    );
+    if (!quote) throw new Error("Genie did not ask");
+    return { customer, chat, quote };
+  };
+
   it("orders nothing and closes the question", async () => {
     const customer = await newCustomer(db);
     const dish = await dishFor(customer, { max_price: 400 });
@@ -452,6 +465,52 @@ describe("a no", () => {
     expect(reply.prompts).toHaveLength(0);
     await chat.send("yes", [{ say: "What would you like?" }]);
     expect(await ordersOf(customer)).toHaveLength(0);
+  });
+
+  it("does not deny an order that the ticket's button has placed", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    const reply = await chat.send("no");
+    expect(reply.says).toMatch(/already gone through.*tell me to cancel it/);
+    // Not a request to cancel, so it stays.
+    expect((await ordersOf(customer)).map(({ cancelledAt }) => cancelledAt)).toEqual([null]);
+  });
+
+  it("knows the order when the button took both yeses", async () => {
+    const { customer, chat, quote } = await askedToPlace(2_100);
+    const first = await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    await customer.call("place_order", {
+      confirmation_id: first.next_confirmation?.confirmation_id ?? "",
+    });
+    const reply = await chat.send("no");
+    expect(reply.says).toContain("already gone through");
+  });
+
+  it("knows the order when the ticket was changed before it was placed", async () => {
+    const { customer, chat, quote } = await askedToPlace(200);
+    await customer.call("add_to_cart", { dish_id: quote.items[0]?.dish_id ?? "", quantity: 1 });
+    const changed = await customer.call("preview_order", {});
+    await customer.call("place_order", { confirmation_id: changed.confirmation_id });
+    const reply = await chat.send("no");
+    expect(reply.says).toContain("already gone through");
+  });
+
+  it("does not bring up an order from before the question", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    await chat.send("the same again", [add(quote.items[0]?.dish_id ?? ""), { say: "Added." }]);
+    const reply = await chat.send("no");
+    expect(reply.says).toContain("I have not ordered anything");
+  });
+
+  it("says that nothing is coming once that order is cancelled", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    const { order } = await customer.call("place_order", {
+      confirmation_id: quote.confirmation_id,
+    });
+    await customer.call("cancel_order", { order_id: order?.order_id ?? "" });
+    const reply = await chat.send("no");
+    expect(reply.says).toMatch(/is cancelled/);
   });
 });
 
@@ -1989,5 +2048,19 @@ describe("conversations", () => {
       message.parts.map((part) => (part.type === "text" ? part.text : "")).join(""),
     );
     expect(texts).toEqual(["hi", "Hello there."]);
+  });
+
+  it("carry the server's time, live and stored, because the browser's clock may be wrong", async () => {
+    const customer = await newCustomer(db);
+    const { chunks } = await chatWith(customer).send("hi", [{ say: "Hello there." }]);
+    const start = chunks.find((chunk) => chunk.type === "start");
+    const live = start?.type === "start" ? start.messageMetadata?.at : undefined;
+    const stored = await latestConversation(db, customer.userId);
+    const [asked, answered] = stored?.messages.map(({ metadata }) => metadata?.at ?? "") ?? [];
+    expect(live).toBe(asked);
+    // Until the finish arrives, nobody can say that the whole reply is on screen.
+    expect(start).toMatchObject({ messageMetadata: { unfinished: true } });
+    expect(chunks.at(-1)).toMatchObject({ messageMetadata: { unfinished: false } });
+    expect(Date.parse(answered ?? "")).toBeGreaterThanOrEqual(Date.parse(asked ?? ""));
   });
 });
