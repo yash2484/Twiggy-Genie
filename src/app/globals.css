@@ -78,6 +78,7 @@
   @keyframes flash {
     from {
       background-color: var(--color-canary-edge);
+      box-shadow: 0 0 0 4px var(--color-canary-edge);
     }
   }
   @keyframes strip-up {

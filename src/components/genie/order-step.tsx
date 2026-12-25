@@ -5,11 +5,11 @@ import { STEP } from "../ticket/order-timeline";
 import { cn } from "../ui/cn";
 import type { OrderLine } from "./order-lines";
 
-/** The steps after which the user has something to do or know, in the ticket's own words. */
+/** Said after the steps that leave the user something to do or know. The stamp has said the rest. */
 const SENTENCES: Partial<Record<OrderLine["status"], string>> = {
-  OUT_FOR_DELIVERY: `${STEP.OUT_FOR_DELIVERY.now}.`,
-  DELIVERED: `${STEP.DELIVERED.now}.`,
-  CANCELLED: `${STEP.CANCELLED.now}.`,
+  OUT_FOR_DELIVERY: "On the way to you.",
+  DELIVERED: "Enjoy your meal.",
+  CANCELLED: "Nothing will be delivered.",
 };
 
 export function OrderStep({ line }: { line: OrderLine }) {

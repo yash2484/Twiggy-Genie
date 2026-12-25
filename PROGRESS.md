@@ -4,15 +4,36 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 ## Gates
 
-| Phase                             | Gate              | What is missing                                                                                          |
-| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
-| 0. Baseline and seed              | **PASS**          | CI passed at `d6a9c4a`                                                                                   |
-| 1. Commerce rules, eval token     | **PASS**          | Passed at `d6a9c4a`                                                                                      |
-| 2. Checkout and MCP               | **PASS**, locally | Passed at `d6a9c4a`. The live HTTPS run needs a deployment                                               |
-| 3. Genie                          | **INCONCLUSIVE**  | Reviewed, merged and run with the real model at `574e259`. The two fixes after that have not run with it |
-| 4. Evals, deployment, walkthrough | In progress       | 39 of 40 evals, and the failure is fixed. Neon, Vercel                                                   |
+| Phase                         | Gate             | What it rests on, and what is missing                                                                                                      |
+| ----------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0. Baseline and seed          | **PASS**         | CI passed at `d6a9c4a`                                                                                                                     |
+| 1. Commerce rules, eval token | **PASS**         | Passed at `d6a9c4a`                                                                                                                        |
+| 2. Checkout and MCP           | **PASS**         | Passed at `d6a9c4a`. On the live site, 329 of 329 black-box checks passed on 24 Dec                                                        |
+| 3. Genie                      | **INCONCLUSIVE** | Reviewed and merged. All 40 evals passed on the live site on 24 Dec. The two fixes after the last review were checked only by their author |
+| 4. Evals and deployment       | Done, unreviewed | Live since 24 Dec on Vercel and Neon                                                                                                       |
+| 5. Submission and walkthrough | Open             | The form, then the interview                                                                                                               |
 
 The author's own checks are below. By the project's rules they are not a PASS.
+
+## 25 Dec 2026: personal add-ons
+
+Yash chose three ideas out of seven and asked for them as one pull request. Three agents built one part each. The orchestrator set the design, joined the parts and checked them together.
+
+- **A dish prints onto the ticket.** Its row opens and inks in from the left, and the total counts to its new amount. On phones the strip names the dish.
+- **The order reports back in the chat.** The brief asks for tracking "pushed into the chat". Each step now arrives there as a stamp with its time, whoever placed the order. It keeps its place after a reload. The ticket and the chat share one stream per order.
+- **The empty chat shows one worked example.** It is the real search for this visitor's food rules, with no model and nothing written. At lunch and dinner it answers "Something spicy, up to ₹300, in 30 minutes", close to the brief's opening sentence.
+- Also fixed: Genie's message box covered the lowest 12 px of a refusal, a note from the last review.
+
+| Author's check                                                           | Result                                                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| All tests, lint, types, build                                            | 1,338 passed, the rest pass                                                                                  |
+| The example in 6 cities, 4 diets, 5 times of day and 4 sets of allergies | Every dish keeps the rules and the words of its question, or there is no example                             |
+| Chat to delivery in a browser on the production build                    | Steps arrive in order, stay in place after a reload, and one lands under a reply that is still being written |
+| Two orders at once                                                       | Both report, with one stream each and the restaurant named                                                   |
+| The stream blocked                                                       | Falls back to asking. Accepted showed after 15.8 s and Preparing after 61.3 s                                |
+| Page load, a quote and back, other pages                                 | Nothing prints or flashes again                                                                              |
+
+Genie's replies in these checks came from a scripted stand-in, so no credit was used. **Not checked:** a real phone, Safari, Firefox and a screen reader.
 
 ## 25 Dec 2026: Explore and menus, PR 10, merged at `24544bd`
 
