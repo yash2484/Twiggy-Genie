@@ -443,6 +443,19 @@ describe("a yes to a quote that was already used", () => {
 });
 
 describe("a no", () => {
+  const askedToPlace = async (price = 400) => {
+    const customer = await newCustomer(db);
+    const dish = await dishFor(customer, { max_price: 400 });
+    const chat = chatWith(customer);
+    const quantity = Math.ceil(price / dish.price);
+    const asked = await chat.send("add it", [add(dish.dish_id, { quantity }), { say: "Added." }]);
+    const [quote] = ticketsIn(asked.chunks).flatMap((update) =>
+      update.kind === "quote" ? [update.quote] : [],
+    );
+    if (!quote) throw new Error("Genie did not ask");
+    return { customer, chat, quote };
+  };
+
   it("orders nothing and closes the question", async () => {
     const customer = await newCustomer(db);
     const dish = await dishFor(customer, { max_price: 400 });
@@ -452,6 +465,35 @@ describe("a no", () => {
     expect(reply.prompts).toHaveLength(0);
     await chat.send("yes", [{ say: "What would you like?" }]);
     expect(await ordersOf(customer)).toHaveLength(0);
+  });
+
+  it("does not deny an order that the ticket's button has placed", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    const reply = await chat.send("no");
+    expect(reply.says).toMatch(/already gone through.*tell me to cancel it/);
+    // Not a request to cancel, so it stays.
+    expect((await ordersOf(customer)).map(({ cancelledAt }) => cancelledAt)).toEqual([null]);
+  });
+
+  it("knows the order when the button took both yeses", async () => {
+    const { customer, chat, quote } = await askedToPlace(2_100);
+    const first = await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    await customer.call("place_order", {
+      confirmation_id: first.next_confirmation?.confirmation_id ?? "",
+    });
+    const reply = await chat.send("no");
+    expect(reply.says).toContain("already gone through");
+  });
+
+  it("says that nothing is coming once that order is cancelled", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    const { order } = await customer.call("place_order", {
+      confirmation_id: quote.confirmation_id,
+    });
+    await customer.call("cancel_order", { order_id: order?.order_id ?? "" });
+    const reply = await chat.send("no");
+    expect(reply.says).toMatch(/is cancelled/);
   });
 });
 

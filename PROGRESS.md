@@ -35,6 +35,17 @@ Yash chose three ideas out of seven and asked for them as one pull request. Thre
 
 Genie's replies in these checks came from a scripted stand-in, so no credit was used. **Not checked:** a real phone, Safari, Firefox and a screen reader.
 
+**First independent review: FAIL.** A new Opus 5.6 agent that wrote none of it checked `bdd60fb` against five criteria. Four passed. The other failed because the "Placed" stamp of an order from the ticket's button was gone after a reload, once Genie had been asked about that order. The review also found three older faults. All four are fixed:
+
+| Found                                                                                 | Now                                                                                                                |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| The "Placed" stamp vanished on a later page load                                      | Only a report above the stamp replaces it                                                                          |
+| Tracking stopped when a network held the stream back without closing it               | An overdue step is asked for. With the stream held or cut, Accepted showed after 17.8 s and Preparing after 62.9 s |
+| "No thanks" after ordering with the ticket's button got "I have not ordered anything" | Genie says that the order went through, and how to cancel it                                                       |
+| The browser's Back button brought back an old chat, or the empty start screen         | The chat is as it was left. A reply that was cut off by leaving is not shown as if it were whole                   |
+
+After the fixes 1,348 tests and 329 black-box checks passed, with lint, types and the build. The four fixes were also seen in a browser on the production build.
+
 ## 25 Dec 2026: Explore and menus, PR 10, merged at `24544bd`
 
 Yash asked for a review of the live frontend, then approved two of its five suggestions and asked for a pull request, a review and a merge.

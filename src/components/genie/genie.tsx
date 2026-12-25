@@ -5,6 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { SquarePen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useKeptChat } from "@/client/chat-keeper";
 import { useTicket } from "@/client/ticket-provider";
 import { useReadAloud } from "@/client/use-read-aloud";
 import type { ChatRequest, GenieMessage, TicketUpdate } from "@/contract/chat";
@@ -14,6 +15,7 @@ import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
+import { type Chat, chatToShow, worthKeeping } from "./kept-chat";
 import { Message, Thinking } from "./message";
 import { FollowOrder, OrderStep } from "./order-step";
 import { useOrderLines } from "./use-order-lines";
@@ -53,7 +55,7 @@ function readable(message: GenieMessage): string {
 }
 
 export interface GenieProps {
-  conversation: { id: string; messages: GenieMessage[] };
+  chat: Chat;
   /** Orders with a step in this chat, and any still on its way. */
   orders: Order[];
   greeting: string;
@@ -61,26 +63,32 @@ export interface GenieProps {
   example: Example;
 }
 
-export function Genie({ conversation, ...opening }: GenieProps) {
-  const [current, setCurrent] = useState(conversation);
+export function Genie({ chat, ...opening }: GenieProps) {
+  const kept = useKeptChat();
+  const [current, setCurrent] = useState(() => chatToShow(chat, kept.current));
+  const { loadedAt } = chat;
   return (
     <Conversation
       key={current.id}
-      conversation={current}
+      chat={current}
       {...opening}
-      onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [] })}
+      onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [], loadedAt })}
+      onChange={(messages) => {
+        kept.current = { id: current.id, messages, loadedAt };
+      }}
     />
   );
 }
 
 function Conversation({
-  conversation,
+  chat,
   orders,
   greeting,
   starters,
   example,
   onNew,
-}: GenieProps & { onNew: () => void }) {
+  onChange,
+}: GenieProps & { onNew: () => void; onChange: (messages: GenieMessage[]) => void }) {
   const router = useRouter();
   const { applyCart, applyQuote, applyOrder, doubtQuote } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -89,8 +97,8 @@ function Conversation({
   const answerAloud = useRef(false);
   const { reading, read, hush } = useReadAloud();
   const { messages, sendMessage, status, stop, error, clearError } = useChat<GenieMessage>({
-    id: conversation.id,
-    messages: conversation.messages,
+    id: chat.id,
+    messages: chat.messages,
     transport,
     throttle: 40,
     onData: (part) => {
@@ -105,6 +113,7 @@ function Conversation({
     },
   });
   const busy = status === "submitted" || status === "streaming";
+  useEffect(() => onChange(worthKeeping(messages, busy)));
   const { lines, toFollow } = useOrderLines(messages, busy, orders);
   useFollowNewest(messages, busy, lines.length);
 

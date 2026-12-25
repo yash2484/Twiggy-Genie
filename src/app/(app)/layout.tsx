@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { profileFacts } from "@/app/profile-facts";
+import { ChatKeeperProvider } from "@/client/chat-keeper";
 import { ProfileProvider } from "@/client/profile-context";
 import { QueryProvider } from "@/client/providers";
 import { TicketProvider } from "@/client/ticket-provider";
@@ -30,7 +31,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <QueryProvider>
       <ProfileProvider profile={profile}>
         <TicketProvider activeOrder={await orderOnItsWay(userId)}>
-          <AppShell profile={profile}>{children}</AppShell>
+          <ChatKeeperProvider>
+            <AppShell profile={profile}>{children}</AppShell>
+          </ChatKeeperProvider>
         </TicketProvider>
       </ProfileProvider>
     </QueryProvider>

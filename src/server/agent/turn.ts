@@ -25,7 +25,7 @@ import {
 } from "@/contract/tools";
 import { holdsAllergy } from "@/domain/allergens";
 import { allergyInNote, coversNote } from "@/domain/allergy-note";
-import { cartVersion } from "../commerce";
+import { cartVersion, orderOfQuote } from "../commerce";
 import type { Db } from "../db/client";
 import type { OpenQuestion } from "../db/schema";
 import { logUnexpected } from "../errors";
@@ -221,7 +221,7 @@ class Turn {
       if (question?.kind === "place_order") {
         const reply = readReply(text);
         if (reply === "yes") return await this.#place(question.confirmationId);
-        if (reply === "no") return this.#standDown(question.kind);
+        if (reply === "no") return await this.#leaveUnplaced(question.confirmationId);
       } else if (question && question.kind !== "clarify") {
         return await this.#hearAnswer(question);
       }
@@ -344,9 +344,18 @@ class Turn {
     return added.length > 0;
   }
 
-  #standDown(kind: Exclude<OpenQuestion["kind"], "clarify">): null {
-    const { notPlaced, leftOut, keptCart } = this.#lines;
-    this.reply.say({ place_order: notPlaced, over_budget: leftOut, replace_cart: keptCart }[kind]);
+  #standDown(kind: PendingQuestion["kind"]): null {
+    const { leftOut, keptCart } = this.#lines;
+    this.reply.say({ over_budget: leftOut, replace_cart: keptCart }[kind]);
+    return null;
+  }
+
+  /** The ticket has a button for the same question, so a no can come after a yes. */
+  async #leaveUnplaced(confirmationId: string): Promise<null> {
+    const { db, now } = this.deps;
+    const order = await orderOfQuote({ db, userId: this.turn.userId, now }, confirmationId);
+    if (order) this.#showOrder(order);
+    this.reply.say(order ? this.#lines.placedAnyway(order) : this.#lines.notPlaced);
     return null;
   }
 

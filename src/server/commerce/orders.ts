@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm";
 import { CommerceError } from "@/contract/errors";
 import type { Order, ToolArgs } from "@/contract/tools";
 import { paiseToRupees } from "@/domain/money";
 import type { DbExecutor } from "../db/client";
-import { orders, type QuotedLine, restaurants } from "../db/schema";
+import { orders, type QuotedLine, quotes, restaurants } from "../db/schema";
 import type { CommerceContext } from "./context";
 import { orderProgress } from "./schedule";
 
@@ -46,12 +46,12 @@ export function toOrder(row: OrderRow, restaurantName: string, now: Date): Order
 }
 
 /** Always scoped to the caller, so another user's order looks the same as one that never was. */
-function ownOrders(db: DbExecutor, userId: string, orderId?: string) {
+function ownOrders(db: DbExecutor, userId: string, which?: SQL) {
   return db
     .select({ order: orders, restaurantName: restaurants.name })
     .from(orders)
     .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
-    .where(and(eq(orders.userId, userId), orderId ? eq(orders.id, orderId) : undefined))
+    .where(and(eq(orders.userId, userId), which))
     .orderBy(desc(orders.placedAt), desc(orders.id));
 }
 
@@ -61,11 +61,29 @@ export async function listOrders(ctx: CommerceContext): Promise<Order[]> {
   return rows.map(({ order, restaurantName }) => toOrder(order, restaurantName, now));
 }
 
+/**
+ * The order a quoted ticket has become, if any. An order that took two yeses belongs to the second
+ * quote, so this looks for any quote of the same ticket.
+ */
+export async function orderOfQuote(ctx: CommerceContext, quoteId: string): Promise<Order | null> {
+  const ticket = ctx.db
+    .select({ version: quotes.cartVersion })
+    .from(quotes)
+    .where(and(eq(quotes.id, quoteId), eq(quotes.userId, ctx.userId)));
+  const sameTicket = ctx.db
+    .select({ id: quotes.id })
+    .from(quotes)
+    .where(and(eq(quotes.userId, ctx.userId), inArray(quotes.cartVersion, ticket)));
+  const [row] = await ownOrders(ctx.db, ctx.userId, inArray(orders.quoteId, sameTicket)).limit(1);
+  return row ? toOrder(row.order, row.restaurantName, ctx.now()) : null;
+}
+
 export async function trackOrder(
   ctx: CommerceContext,
   args: ToolArgs<"track_order">,
 ): Promise<Order> {
-  const [row] = await ownOrders(ctx.db, ctx.userId, args.order_id).limit(1);
+  const which = args.order_id ? eq(orders.id, args.order_id) : undefined;
+  const [row] = await ownOrders(ctx.db, ctx.userId, which).limit(1);
   if (!row) {
     throw args.order_id
       ? new CommerceError("ORDER_NOT_FOUND", `You have no order with id ${args.order_id}.`, {

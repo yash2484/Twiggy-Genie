@@ -122,9 +122,9 @@ export function orderLines({
       if (placed) {
         // The reply being written may be about to report this order.
         if (writing && index === messages.length - 1) return [];
-        // Only what was there by then counts. A line on screen should not vanish when Genie is
-        // asked about the order later.
-        if (messages.slice(0, lastThen + 1).some((message) => reports(message, order.order_id))) {
+        // Only what comes before the line counts. It should not vanish when Genie is asked about
+        // the order later.
+        if (messages.slice(0, index + 1).some((message) => reports(message, order.order_id))) {
           return [];
         }
       }

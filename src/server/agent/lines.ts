@@ -1,4 +1,4 @@
-import type { Quote } from "@/contract/tools";
+import type { Order, Quote } from "@/contract/tools";
 import { formatRupees, rupeesToPaise } from "@/domain/money";
 
 /**
@@ -57,6 +57,8 @@ export type Lines = {
   askAgain: (quote: Quote) => string;
   placed: (order: { total: number; restaurant_name: string; eta_minutes: number }) => string;
   notPlaced: string;
+  /** Said to a no that comes after the ticket's own button has placed the order. */
+  placedAnyway: (order: Order) => string;
   quoteChanged: string;
   placeUnknown: string;
   alreadyPlaced: string;
@@ -98,6 +100,14 @@ export const LINES: Record<Language, Lines> = {
       `Ordered. ${money(order.total)} from ${order.restaurant_name}, about ${order.eta_minutes} min. You can cancel until the kitchen starts cooking.`,
     notPlaced:
       "Okay, I have not ordered anything. Your ticket is still here if you want to change it.",
+    placedAnyway: (order) =>
+      order.status === "CANCELLED"
+        ? `That order from ${order.restaurant_name} is cancelled, so nothing is coming.`
+        : `That order from ${order.restaurant_name} has already gone through. ${
+            order.cancellable
+              ? "If you do not want it, tell me to cancel it before the kitchen starts cooking."
+              : "The kitchen has started on it, so it can no longer be cancelled."
+          }`,
     quoteChanged: "I did not order, because that quote no longer holds.",
     placeUnknown:
       "I lost the connection and cannot tell whether that went through. Check Orders before trying again.",
@@ -146,6 +156,14 @@ export const LINES: Record<Language, Lines> = {
       `Order ho gaya. ${order.restaurant_name} se ${money(order.total)}, lagbhag ${order.eta_minutes} min. Kitchen shuru hone tak cancel kar sakte hain.`,
     notPlaced:
       "Theek hai, kuch order nahi kiya. Aapka ticket yahin hai, jo badalna ho bata dijiye.",
+    placedAnyway: (order) =>
+      order.status === "CANCELLED"
+        ? `${order.restaurant_name} ka woh order cancel ho chuka hai, kuch nahi aa raha.`
+        : `${order.restaurant_name} se woh order ho chuka hai. ${
+            order.cancellable
+              ? "Nahi chahiye to kitchen shuru hone se pehle 'cancel kar do' bol dijiye."
+              : "Kitchen ne shuru kar diya hai, isliye ab cancel nahi ho sakta."
+          }`,
     quoteChanged: "Maine order nahi kiya, kyunki woh quote ab valid nahi hai.",
     placeUnknown:
       "Connection toot gaya aur pata nahi order hua ya nahi. Dobara try karne se pehle Orders check kar lijiye.",

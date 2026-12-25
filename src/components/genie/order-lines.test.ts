@@ -220,6 +220,14 @@ describe("the line that says an order was placed", () => {
     const asked = [...chat, message("where", "user", null), message("there", "assistant", 20, "A")];
     expect(places(page(asked, orders))).toEqual(["answer: PLACED"]);
   });
+
+  it("is still there on a page opened after Genie was asked about the order", () => {
+    const asked = [...chat, message("where", "user", 20), message("there", "assistant", 22, "A")];
+    expect(places(onLoad(asked, [order("A", { placed: 10, now: 30 })]))).toEqual([
+      "answer: PLACED",
+      "there: ACCEPTED",
+    ]);
+  });
 });
 
 describe("where a step sits", () => {

@@ -31,7 +31,10 @@ export default async function GeniePage() {
   const { example, ...opening } = openingFor(now, profile, usual, weather);
   return (
     <Genie
-      conversation={latest ?? { id: crypto.randomUUID(), messages: [] }}
+      chat={{
+        ...(latest ?? { id: crypto.randomUUID(), messages: [] }),
+        loadedAt: now.getTime(),
+      }}
       orders={ordersForChat(orders, latest?.messages ?? [])}
       {...opening}
       example={{
