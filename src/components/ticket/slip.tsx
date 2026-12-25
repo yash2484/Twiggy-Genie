@@ -1,10 +1,13 @@
 import { Bike, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { type CartChange, rowKey } from "@/client/cart-change";
 import type { CartItem } from "@/contract/tools";
 import { price } from "../food/format";
 import { VegMark } from "../food/veg-mark";
 import { cn } from "../ui/cn";
+import { Amount } from "./amount";
 import { byPerson } from "./by-person";
+import { Printed } from "./printed";
 
 /** The paper itself, and the parts every slip is made of. */
 export function Slip({
@@ -51,23 +54,50 @@ export function Eta({ minutes }: { minutes: number }) {
 }
 
 /** Dishes that cannot be edited here, each friend's under their name. */
-export function Lines({ items }: { items: readonly Omit<CartItem, "spice_level">[] }) {
-  return byPerson(items).map(({ friend, lines }) => (
-    <div key={friend} className="mt-4 first:mt-0">
-      {friend && <FriendName>{friend}</FriendName>}
-      <ul className="space-y-2">
-        {lines.map((item) => (
-          <li key={item.dish_id} className="flex items-start gap-3">
-            <VegMark type={item.veg_type} className="mt-0.5" />
-            <span className="min-w-0 flex-1 leading-snug">
-              <span className="numeric font-semibold">{item.quantity} ×</span> {item.name}
-            </span>
-            <span className="numeric font-semibold leading-snug">{price(item.line_total)}</span>
-          </li>
-        ))}
-      </ul>
+export function Lines({
+  items,
+  change,
+}: {
+  items: readonly Omit<CartItem, "spice_level">[];
+  /** Only for a cart that can still change. */
+  change?: CartChange | null;
+}) {
+  return (
+    // The space above the dishes is a margin, so it can fold into the margin of whatever is over it.
+    <div className="mt-4 first:mt-0">
+      {byPerson(items).map(({ friend, lines }) => {
+        // A friend's first dishes print with their name, so the name does not arrive ahead of them.
+        const arrives = friend !== "" && lines.every((item) => change?.added.has(rowKey(item)));
+        return (
+          <Printed as="div" key={friend} print={arrives} className="group/person">
+            <div className="pt-4 group-first/person:pt-0">
+              {friend && <FriendName>{friend}</FriendName>}
+              <ul>
+                {lines.map((item) => (
+                  <Printed
+                    key={item.dish_id}
+                    print={!arrives && change?.added.has(rowKey(item))}
+                    flash={change?.changed.has(rowKey(item)) ? item.quantity : null}
+                    className="group/row"
+                  >
+                    <div className="flex items-start gap-3 pt-2 group-first/row:pt-0">
+                      <VegMark type={item.veg_type} className="mt-0.5" />
+                      <span className="min-w-0 flex-1 leading-snug">
+                        <span className="numeric font-semibold">{item.quantity} ×</span> {item.name}
+                      </span>
+                      <span className="numeric font-semibold leading-snug">
+                        {price(item.line_total)}
+                      </span>
+                    </div>
+                  </Printed>
+                ))}
+              </ul>
+            </div>
+          </Printed>
+        );
+      })}
     </div>
-  ));
+  );
 }
 
 export function FriendName({ children }: { children: string }) {
@@ -81,17 +111,22 @@ export function FriendName({ children }: { children: string }) {
 export function Total({
   label = "Total",
   amount,
+  from,
   note,
 }: {
   label?: string;
   amount: number;
+  /** What a cart that just changed had totalled, to count from. */
+  from?: number | null;
   note: string | null;
 }) {
   return (
     <div className="mt-3 border-carbon/70 border-t pt-3">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold">{label}</span>
-        <span className="numeric font-bold text-2xl leading-none">{price(amount)}</span>
+        <span className="numeric font-bold text-2xl leading-none">
+          <Amount value={amount} from={from} />
+        </span>
       </div>
       {note && <p className="mt-1 text-carbon-soft text-sm">{note}</p>}
     </div>

@@ -48,7 +48,44 @@
   --animate-stamp: stamp 260ms var(--ease-out-strong) both;
   --animate-second-copy: second-copy 420ms var(--ease-out-strong) both;
   --animate-tear-off: tear-off 520ms var(--ease-out-strong) both;
+  /* A change of the cart. None holds its end state, so nothing stays clipped or sized after. */
+  --animate-print-open: print-open 460ms var(--ease-out-strong) backwards;
+  --animate-print-ink: print-ink 460ms var(--ease-out-strong) backwards;
+  --animate-flash: flash 600ms var(--ease-out-strong) backwards;
+  --animate-strip-up: strip-up 240ms var(--ease-out-strong) backwards;
 
+  @keyframes print-open {
+    from {
+      grid-template-rows: 0fr;
+    }
+    35%,
+    to {
+      grid-template-rows: 1fr;
+    }
+  }
+  @keyframes print-ink {
+    from,
+    35% {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes flash {
+    from {
+      background-color: var(--color-canary-edge);
+    }
+  }
+  @keyframes strip-up {
+    from {
+      transform: translateY(100%);
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
   @keyframes stamp {
     from {
       transform: rotate(-9deg) scale(1.5);

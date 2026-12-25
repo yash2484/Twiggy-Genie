@@ -32,7 +32,7 @@ Anek Latin, from the Indian foundry Ek Type, for everything. It has a width axis
 
 ## Motion
 
-One authored moment: the ticket changing state (stamp, void, second copy). Everything else is a 150 to 200 ms state change. Reduced motion swaps the ticket states without movement.
+One authored moment: the ticket changing state (stamp, void, second copy). A change to the open cart shows on it too: a new dish prints (its row opens, then inks from the left), a changed quantity flashes and the total counts to its new amount, while the phone strip names what was added and slides up if it was not there. Everything else is a 150 to 200 ms state change. Reduced motion swaps the ticket states and shows a change without movement.
 
 ## Rules
 

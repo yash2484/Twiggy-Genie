@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { addedWords } from "@/client/cart-change";
 import { useTicket } from "@/client/ticket-provider";
+import type { CartChanges } from "@/client/use-cart-change";
 import { useGroupActions, useOpenGroup } from "@/client/use-group";
 import { portionsFor } from "../ticket/by-person";
 import { Friends } from "../ticket/friends";
@@ -9,7 +11,7 @@ import { Ticket, type TicketState } from "../ticket/ticket";
 import { type Strip, TicketSheet } from "./ticket-sheet";
 
 function LiveTicket() {
-  const { cart, state, busy, problem, goOverLimit, unsure, actions } = useTicket();
+  const { cart, state, changes, busy, problem, goOverLimit, unsure, actions } = useTicket();
   const group = useOpenGroup();
   const friends = group && {
     code: group.code,
@@ -25,6 +27,7 @@ function LiveTicket() {
     <Ticket
       state={state}
       busy={busy}
+      change={changes.showing}
       problem={problem}
       onGoOverLimit={goOverLimit}
       unsure={unsure}
@@ -64,7 +67,12 @@ export function TicketAside({ children }: { children: ReactNode }) {
   );
 }
 
-function summary(state: TicketState, problem: string | null, unsure: boolean): Strip | null {
+export function summary(
+  state: TicketState,
+  problem: string | null,
+  unsure: boolean,
+  { showing, added }: CartChanges,
+): Strip | null {
   if (unsure) return { label: "Did your order go through?", amount: null };
   switch (state.kind) {
     case "empty":
@@ -74,6 +82,7 @@ function summary(state: TicketState, problem: string | null, unsure: boolean): S
       return {
         label: `${count} ${count === 1 ? "item" : "items"}, not ordered yet`,
         amount: state.cart.total,
+        cart: { from: showing?.from ?? null, added: added && addedWords(added) },
       };
     }
     case "quoted":
@@ -89,9 +98,13 @@ function summary(state: TicketState, problem: string | null, unsure: boolean): S
 }
 
 export function TicketStrip() {
-  const { state, problem, unsure, reveals } = useTicket();
+  const { state, problem, unsure, reveals, changes } = useTicket();
   return (
-    <TicketSheet strip={summary(state, problem, unsure)} reveals={reveals}>
+    <TicketSheet
+      strip={summary(state, problem, unsure, changes)}
+      reveals={reveals}
+      onOpen={changes.settle}
+    >
       <LiveTicket />
     </TicketSheet>
   );

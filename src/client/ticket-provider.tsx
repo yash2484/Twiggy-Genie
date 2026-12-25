@@ -24,6 +24,7 @@ import {
   quoteInFront,
   remember,
 } from "./ticket-memory";
+import { type CartChanges, useCartChange } from "./use-cart-change";
 import { GROUP_POLL_MS, useOpenGroup } from "./use-group";
 import { orderKey, useLiveOrder } from "./use-live-order";
 
@@ -32,6 +33,8 @@ type CartEdit = ToolInput<"add_to_cart">;
 interface TicketContextValue {
   cart: Cart | undefined;
   state: TicketState;
+  /** What the last change of the cart moved, for the ticket and the phone strip to show. */
+  changes: CartChanges;
   busy: boolean;
   problem: string | null;
   /** Repeats the refused quantity with the user's leave to pass their limit. Null when that is not why. */
@@ -87,6 +90,8 @@ export function TicketProvider({
     refetchInterval: group || doubt?.quote ? GROUP_POLL_MS : false,
   });
   const order = useLiveOrder(memory.orderId, activeOrder);
+  // Kept here, outside the states of the ticket and both of its copies.
+  const changes = useCartChange(cart);
 
   const applyCart = useCallback(
     async (next: Cart) => {
@@ -281,6 +286,7 @@ export function TicketProvider({
       value={{
         cart,
         state,
+        changes,
         reveals,
         busy,
         problem: problemToShow(memory),
