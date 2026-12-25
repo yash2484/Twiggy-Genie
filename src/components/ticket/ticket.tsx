@@ -40,6 +40,8 @@ interface TicketProps extends TicketActions {
   unsure?: boolean;
   /** Sharing the ticket with friends, which is only possible while it can still change. */
   friends?: ReactNode;
+  /** Something else on the page announces the steps of the order. */
+  quiet?: boolean;
 }
 
 export function Ticket({
@@ -49,6 +51,7 @@ export function Ticket({
   onGoOverLimit,
   unsure,
   friends,
+  quiet,
   ...actions
 }: TicketProps) {
   switch (state.kind) {
@@ -210,7 +213,7 @@ export function Ticket({
       const over = order.status === "DELIVERED" || order.status === "CANCELLED";
       return (
         <Slip title={order.restaurant_name} className="motion-safe:animate-tear-off">
-          <OrderTimeline order={order} />
+          <OrderTimeline order={order} quiet={quiet} />
           <div className="mt-4 border-carbon/25 border-t border-dashed pt-3.5 text-sm">
             <Lines items={order.items} />
           </div>

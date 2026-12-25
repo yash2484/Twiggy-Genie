@@ -47,7 +47,13 @@ export type GenieData = {
   ticket: TicketUpdate;
 };
 
-export type GenieMessage = UIMessage<{ metrics?: TurnMetrics }, GenieData>;
+export interface MessageFacts {
+  metrics?: TurnMetrics;
+  /** Server time. When a stored message was saved, or when the question behind a new reply was. */
+  at?: string;
+}
+
+export type GenieMessage = UIMessage<MessageFacts, GenieData>;
 
 /** The body of `POST /api/chat`. */
 export const chatRequestSchema = z.object({

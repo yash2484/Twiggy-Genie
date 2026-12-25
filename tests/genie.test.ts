@@ -1990,4 +1990,15 @@ describe("conversations", () => {
     );
     expect(texts).toEqual(["hi", "Hello there."]);
   });
+
+  it("carry the server's time, live and stored, because the browser's clock may be wrong", async () => {
+    const customer = await newCustomer(db);
+    const { chunks } = await chatWith(customer).send("hi", [{ say: "Hello there." }]);
+    const start = chunks.find((chunk) => chunk.type === "start");
+    const live = start?.type === "start" ? start.messageMetadata?.at : undefined;
+    const stored = await latestConversation(db, customer.userId);
+    const [asked, answered] = stored?.messages.map(({ metadata }) => metadata?.at ?? "") ?? [];
+    expect(live).toBe(asked);
+    expect(Date.parse(answered ?? "")).toBeGreaterThanOrEqual(Date.parse(asked ?? ""));
+  });
 });

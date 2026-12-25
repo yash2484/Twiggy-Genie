@@ -42,6 +42,7 @@ One authored moment: the ticket changing state (stamp, void, second copy). Every
 - Filters sit beside the food on wide screens (`xl`) and in a sheet below that. A tap shows at once, before the results change.
 - Dishes from one restaurant scroll sideways, with the next card cut off to show there is more. If a search leaves one or two dishes in every place, they are listed as rows instead.
 - A refusal says why under the food it is about, and scrolls into view clear of the bars at the bottom. It goes for good once the reader changes their own dishes.
+- An order reports back in the chat. Each step is one line between two thin rules: the ticket's stamp in carbon, or danger for a cancellation, with its time. This stamp is the only part of the pad used outside the ticket, and it brings no canary with it. Only a step that arrives while the page is open lands with the stamp's motion, and its place in the chat never changes. An order that was over before the page opened gets one line.
 - A sheet is for a short choice: versions of a dish, or filters on a phone. It comes from the bottom edge on phones and sits in the middle on anything wider.
 - One primary button per view. On checkout it always names the amount.
 - Icons come from Lucide at one stroke weight.

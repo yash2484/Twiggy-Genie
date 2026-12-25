@@ -8,7 +8,7 @@ import { Friends } from "../ticket/friends";
 import { Ticket, type TicketState } from "../ticket/ticket";
 import { type Strip, TicketSheet } from "./ticket-sheet";
 
-function LiveTicket() {
+function LiveTicket({ quiet }: { quiet?: boolean }) {
   const { cart, state, busy, problem, goOverLimit, unsure, actions } = useTicket();
   const group = useOpenGroup();
   const friends = group && {
@@ -28,6 +28,7 @@ function LiveTicket() {
       problem={problem}
       onGoOverLimit={goOverLimit}
       unsure={unsure}
+      quiet={quiet}
       {...actions}
       friends={
         <Friends
@@ -46,9 +47,10 @@ function LiveTicket() {
 
 /** Desktop: the ticket is always on the right. */
 export function TicketColumn() {
+  const { chatReports } = useTicket();
   return (
     <TicketAside>
-      <LiveTicket />
+      <LiveTicket quiet={chatReports} />
     </TicketAside>
   );
 }
@@ -92,6 +94,7 @@ export function TicketStrip() {
   const { state, problem, unsure, reveals } = useTicket();
   return (
     <TicketSheet strip={summary(state, problem, unsure)} reveals={reveals}>
+      {/* Never quiet: an open sheet covers the chat, and a closed one is not read out. */}
       <LiveTicket />
     </TicketSheet>
   );

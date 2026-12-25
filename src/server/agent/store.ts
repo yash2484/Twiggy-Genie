@@ -132,12 +132,23 @@ export async function latestConversation(
     .limit(1);
   if (!conversation) return null;
   const rows = await db
-    .select({ id: messages.id, role: messages.role, parts: messages.parts })
+    .select({
+      id: messages.id,
+      role: messages.role,
+      parts: messages.parts,
+      createdAt: messages.createdAt,
+    })
     .from(messages)
     .where(eq(messages.conversationId, conversation.id))
     .orderBy(desc(messages.seq))
     .limit(60);
-  return { id: conversation.id, messages: rows.reverse() };
+  return {
+    id: conversation.id,
+    messages: rows.reverse().map(({ createdAt, ...message }) => ({
+      ...message,
+      metadata: { at: createdAt.toISOString() },
+    })),
+  };
 }
 
 /** Any number does. It only has to be the same for everyone who takes this lock. */

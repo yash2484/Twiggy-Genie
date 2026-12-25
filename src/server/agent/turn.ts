@@ -129,7 +129,9 @@ export async function takeTurn(
   write: (chunk: GenieChunk) => void,
 ): Promise<void> {
   const messageId = randomUUID();
-  write({ type: "start", messageId });
+  // The browser's clock may be wrong, so the chat learns from here when it began.
+  const at = turn.history.at(-1)?.at.toISOString();
+  write({ type: "start", messageId, messageMetadata: { at } });
   const run = new Turn(turn, deps, new ReplyWriter(write));
   const question = await run.answer();
   // A browser that left may still show the start of this reply, but not the question it ends on. Under
