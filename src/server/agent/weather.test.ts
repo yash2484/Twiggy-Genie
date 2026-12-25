@@ -58,4 +58,12 @@ describe("opening", () => {
   it("falls back to the time of day", () => {
     expect(openingFor(evening, profile, [], null).greeting).toBe("Evening. Something to snack on?");
   });
+
+  it("does not offer the worked example a second time", () => {
+    for (let hour = 0; hour < 24; hour++) {
+      const at = new Date(Date.UTC(2026, 11, 22, hour));
+      const { example, starters } = openingFor(at, profile, [], "rain");
+      expect(starters).not.toContain(example.question);
+    }
+  });
 });

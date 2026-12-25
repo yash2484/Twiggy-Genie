@@ -48,6 +48,9 @@
   --animate-stamp: stamp 260ms var(--ease-out-strong) both;
   --animate-second-copy: second-copy 420ms var(--ease-out-strong) both;
   --animate-tear-off: tear-off 520ms var(--ease-out-strong) both;
+  /* The worked example on the start screen. The paper waits for the lines before it. */
+  --animate-settle: settle 200ms var(--ease-out-strong) both;
+  --animate-print: print 420ms var(--ease-out-strong) 480ms both;
 
   @keyframes stamp {
     from {
@@ -59,6 +62,21 @@
   @keyframes second-copy {
     from {
       transform: translateY(-14px) rotate(-1.6deg);
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(-20px);
+    }
+  }
+  @keyframes settle {
+    from {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+  }
+  @keyframes print {
+    from {
+      transform: translateY(-14px);
       clip-path: inset(0 0 100% 0);
     }
     to {

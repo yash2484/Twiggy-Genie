@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { GenieMessage, StepData } from "@/contract/chat";
 import { Button, buttonClass } from "../ui/button";
 import { Suggestions } from "./suggestions";
@@ -34,12 +35,7 @@ export function Message({
 }) {
   if (message.role === "user") {
     return (
-      <div className="flex justify-end">
-        <p className="wrap-anywhere max-w-[85%] whitespace-pre-wrap rounded-panel bg-leaf-100 px-4 py-2.5 text-leaf-950">
-          <span className="sr-only">You: </span>
-          {message.parts.map((part) => (part.type === "text" ? part.text : "")).join("")}
-        </p>
-      </div>
+      <Said>{message.parts.map((part) => (part.type === "text" ? part.text : "")).join("")}</Said>
     );
   }
   return (
@@ -80,6 +76,18 @@ export function Message({
         // biome-ignore-end lint/suspicious/noArrayIndexKey: blocks are only ever appended
       })}
       {live && message.parts.length === 0 && <Thinking />}
+    </div>
+  );
+}
+
+/** The user's own words. */
+export function Said({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex justify-end">
+      <p className="wrap-anywhere max-w-[85%] whitespace-pre-wrap rounded-panel bg-leaf-100 px-4 py-2.5 text-leaf-950">
+        <span className="sr-only">You: </span>
+        {children}
+      </p>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
 import { Message, Thinking } from "./message";
+import { type Example, Starters, WorkedExample } from "./worked-example";
 
 const transport = new DefaultChatTransport<GenieMessage>({
   api: "/api/chat",
@@ -52,16 +53,16 @@ export interface GenieProps {
   conversation: { id: string; messages: GenieMessage[] };
   greeting: string;
   starters: string[];
+  example: Example;
 }
 
-export function Genie({ conversation, greeting, starters }: GenieProps) {
+export function Genie({ conversation, ...opening }: GenieProps) {
   const [current, setCurrent] = useState(conversation);
   return (
     <Conversation
       key={current.id}
       conversation={current}
-      greeting={greeting}
-      starters={starters}
+      {...opening}
       onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [] })}
     />
   );
@@ -71,6 +72,7 @@ function Conversation({
   conversation,
   greeting,
   starters,
+  example,
   onNew,
 }: GenieProps & { onNew: () => void }) {
   const router = useRouter();
@@ -177,19 +179,10 @@ function Conversation({
         />
       </div>
       {empty && (
-        <ul className="mt-5 divide-y divide-line border-line border-y">
-          {starters.map((starter) => (
-            <li key={starter}>
-              <button
-                type="button"
-                onClick={() => send(starter)}
-                className="flex min-h-13 w-full items-center px-1 text-left font-medium text-leaf-800 text-lg transition-colors hover:bg-leaf-100"
-              >
-                {starter}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <Starters starters={starters} example={example} onChoose={send} />
+          <WorkedExample example={example} onTry={send} />
+        </>
       )}
     </div>
   );

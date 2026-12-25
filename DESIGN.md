@@ -43,5 +43,6 @@ One authored moment: the ticket changing state (stamp, void, second copy). Every
 - Dishes from one restaurant scroll sideways, with the next card cut off to show there is more. If a search leaves one or two dishes in every place, they are listed as rows instead.
 - A refusal says why under the food it is about, and scrolls into view clear of the bars at the bottom. It goes for good once the reader changes their own dishes.
 - A sheet is for a short choice: versions of a dish, or filters on a phone. It comes from the bottom edge on phones and sits in the middle on anything wider.
+- The empty chat shows one worked example, from a question to a slip that waits for a yes. It is a real search for this visitor's rules, so every count and every word of the question holds, and it says that it is an example. With nothing true to show, it is left out. Only its slip is paper, with a label of its own for screen readers, and it prints once, on the first show.
 - One primary button per view. On checkout it always names the amount.
 - Icons come from Lucide at one stroke weight.

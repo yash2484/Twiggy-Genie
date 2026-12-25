@@ -9,12 +9,15 @@ import { byPerson } from "./by-person";
 /** The paper itself, and the parts every slip is made of. */
 export function Slip({
   tone = "canary",
+  label = "Your ticket",
   title,
   aside,
   className,
   children,
 }: {
   tone?: "canary" | "pink";
+  /** Read out in place of a heading. Paper that is not the user's ticket has to say so. */
+  label?: string;
   title: string;
   aside?: ReactNode;
   className?: string;
@@ -24,7 +27,7 @@ export function Slip({
     // The shadow sits on a wrapper because the mask that cuts the perforations would clip it.
     <div className="drop-shadow-[0_6px_10px_oklch(0.3_0.04_158/0.14)]">
       <section
-        aria-label="Your ticket"
+        aria-label={label}
         className={cn(
           "perforated relative px-5 pt-6 pb-7 text-carbon",
           tone === "canary" ? "bg-canary" : "bg-pink",
