@@ -5,6 +5,8 @@ export interface Chat {
   messages: GenieMessage[];
   /** When the server last read the chats for this page, in milliseconds. */
   loadedAt: number;
+  /** The user stopped the last reply, so nobody is waiting for it. */
+  stopped?: boolean;
 }
 
 /**
@@ -27,4 +29,9 @@ export function replyOnScreen(messages: GenieMessage[]): string | null {
 /** What Back may show again. Without the page it was written on, half a reply looks like a whole one. */
 export function worthKeeping(messages: GenieMessage[]): GenieMessage[] {
   return messages.at(-1)?.metadata?.unfinished ? messages.slice(0, -1) : messages;
+}
+
+/** A chat also opens without its last reply when the page was left before that arrived. */
+export function missesReply({ messages, stopped }: Chat): boolean {
+  return messages.at(-1)?.role === "user" && !stopped;
 }

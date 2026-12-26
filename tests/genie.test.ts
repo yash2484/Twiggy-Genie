@@ -512,6 +512,19 @@ describe("a no", () => {
     const reply = await chat.send("no");
     expect(reply.says).toMatch(/is cancelled/);
   });
+
+  it("knows the order on its way when a later one is cancelled", async () => {
+    const { customer, chat, quote } = await askedToPlace();
+    await customer.call("place_order", { confirmation_id: quote.confirmation_id });
+    await customer.call("add_to_cart", { dish_id: quote.items[0]?.dish_id ?? "" });
+    const second = await customer.call("preview_order", {});
+    const { order } = await customer.call("place_order", {
+      confirmation_id: second.confirmation_id,
+    });
+    await customer.call("cancel_order", { order_id: order?.order_id ?? "" });
+    const reply = await chat.send("no");
+    expect(reply.says).toContain("already gone through");
+  });
 });
 
 describe("limits only the user can lift", () => {

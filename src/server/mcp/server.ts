@@ -3,7 +3,13 @@ import {
   McpServer,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
-import { SEEN_CART_VERSION, TOOL_NAMES, type ToolName, toolContract } from "@/contract/tools";
+import {
+  SEEN_CART_VERSION,
+  TOOL_NAMES,
+  type ToolName,
+  type ToolOutput,
+  toolContract,
+} from "@/contract/tools";
 import { type CommerceContext, callTool } from "../commerce";
 import { toErrorBody } from "../errors";
 import { summaries } from "./summaries";
@@ -48,7 +54,7 @@ async function runTool<T extends ToolName>(
   rawArgs: unknown,
 ): Promise<CallToolResult> {
   try {
-    const result = await callTool(name, ctx, rawArgs);
+    const result = withIgnored(name, rawArgs, await callTool(name, ctx, rawArgs));
     return {
       structuredContent: { ...result },
       content: [{ type: "text", text: summaries[name](result) }],
@@ -58,6 +64,24 @@ async function runTool<T extends ToolName>(
     const body = toErrorBody(error, `MCP tool ${name}`);
     return { isError: true, content: [{ type: "text", text: JSON.stringify(body) }] };
   }
+}
+
+/**
+ * Names the arguments a tool does not have, such as `price_max` for `max_price`. They change nothing,
+ * and an assistant that is not told would believe its limit was kept.
+ */
+function withIgnored<T extends ToolName>(
+  name: T,
+  rawArgs: unknown,
+  result: ToolOutput<T>,
+): ToolOutput<T> {
+  const known = Object.keys(toolContract[name].input.shape);
+  const ignored = Object.keys(rawArgs ?? {}).filter((key) => !known.includes(key));
+  if (ignored.length === 0 || !("warnings" in result)) return result;
+  const names = ignored.slice(0, 5).map((key) => JSON.stringify(key.slice(0, 40)));
+  const has = known.length > 0 ? `It takes: ${known.join(", ")}.` : "It takes no arguments.";
+  const warning = `${name} has no ${names.join(", ")}, so it changed nothing. ${has}`;
+  return { ...result, warnings: [...result.warnings, warning] };
 }
 
 /**

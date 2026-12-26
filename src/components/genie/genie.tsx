@@ -15,7 +15,7 @@ import { useCoveredHeight } from "../shell/dock";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Composer } from "./composer";
-import { type Chat, chatToShow, replyOnScreen, worthKeeping } from "./kept-chat";
+import { type Chat, chatToShow, missesReply, replyOnScreen, worthKeeping } from "./kept-chat";
 import { Message, Thinking } from "./message";
 import { FollowOrder, OrderStep } from "./order-step";
 import { useOrderLines } from "./use-order-lines";
@@ -72,8 +72,8 @@ export function Genie({ chat, ...opening }: GenieProps) {
       chat={current}
       {...opening}
       onNew={() => setCurrent({ id: crypto.randomUUID(), messages: [], loadedAt })}
-      onChange={(messages) => {
-        kept.current = { id: current.id, messages, loadedAt };
+      onChange={(messages, stopped) => {
+        kept.current = { id: current.id, messages, loadedAt, stopped };
       }}
     />
   );
@@ -87,7 +87,10 @@ function Conversation({
   example,
   onNew,
   onChange,
-}: GenieProps & { onNew: () => void; onChange: (messages: GenieMessage[]) => void }) {
+}: GenieProps & {
+  onNew: () => void;
+  onChange: (messages: GenieMessage[], stopped: boolean) => void;
+}) {
   const router = useRouter();
   const { applyCart, applyQuote, applyOrder, doubtQuote } = useTicket();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -95,8 +98,8 @@ function Conversation({
   /** Someone who spoke gets the answer read out. Someone who typed does not. */
   const answerAloud = useRef(false);
   const { reading, read, hush } = useReadAloud();
-  // A chat also opens without its last reply when the page was left before that arrived.
-  const [lost, setLost] = useState(() => chat.messages.at(-1)?.role === "user");
+  const [lost, setLost] = useState(() => missesReply(chat));
+  const [stopped, setStopped] = useState(chat.stopped ?? false);
   const { messages, sendMessage, status, stop, error, clearError } = useChat<GenieMessage>({
     id: chat.id,
     messages: chat.messages,
@@ -117,7 +120,7 @@ function Conversation({
     },
   });
   const busy = status === "submitted" || status === "streaming";
-  useEffect(() => onChange(worthKeeping(messages)));
+  useEffect(() => onChange(worthKeeping(messages), stopped));
   const { lines, toFollow } = useOrderLines(messages, busy, orders);
   useFollowNewest(messages, busy, lines.length);
 
@@ -131,6 +134,7 @@ function Conversation({
   function send(text: string, spoken = false) {
     clearError();
     setLost(false);
+    setStopped(false);
     hush();
     answerAloud.current = spoken;
     void sendMessage({ text });
@@ -203,7 +207,10 @@ function Conversation({
         <Composer
           busy={busy}
           onSend={send}
-          onStop={stop}
+          onStop={() => {
+            setStopped(true);
+            void stop();
+          }}
           reading={reading}
           onHush={hush}
           inputRef={input}
