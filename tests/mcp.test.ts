@@ -183,8 +183,10 @@ describe("tool arguments", () => {
     };
     const { structuredContent, content } = await search({ price_max: 100, vegetarian: true });
     expect(structuredContent.warnings).toHaveLength(1);
-    expect(structuredContent.warnings[0]).toMatch(/no "price_max", "vegetarian".*max_price/);
-    expect(content[0]?.text).toContain('no "price_max", "vegetarian"');
+    expect(structuredContent.warnings[0]).toMatch(
+      /Ignored "price_max", "vegetarian": .*rest of the call was applied.*max_price/,
+    );
+    expect(content[0]?.text).toContain('Ignored "price_max", "vegetarian"');
     expect((await search({ max_price: 100 })).structuredContent.warnings).toEqual([]);
 
     const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`${i}`.repeat(99), 1]));

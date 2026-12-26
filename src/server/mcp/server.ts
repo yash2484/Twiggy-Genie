@@ -80,7 +80,7 @@ function withIgnored<T extends ToolName>(
   if (ignored.length === 0 || !("warnings" in result)) return result;
   const names = ignored.slice(0, 5).map((key) => JSON.stringify(key.slice(0, 40)));
   const has = known.length > 0 ? `It takes: ${known.join(", ")}.` : "It takes no arguments.";
-  const warning = `${name} has no ${names.join(", ")}, so it changed nothing. ${has}`;
+  const warning = `Ignored ${names.join(", ")}: ${name} has no such argument. The rest of the call was applied. ${has}`;
   return { ...result, warnings: [...result.warnings, warning] };
 }
 

@@ -21,10 +21,12 @@ PR 11 is merged at `6e6c30d` and live. **Third independent review, of `3d7ce72`:
 
 Changed since, on `chore/submission-ready`:
 
-- **MCP tools name arguments they do not have.** An assistant that sent `price_max` instead of `max_price` got dishes above its limit and no hint why. The answer now carries a warning with the right names. Found by watching a small model use the tools.
+- **MCP tools name arguments they do not have.** An assistant that sent `price_max` instead of `max_price` got dishes above its limit and no hint why. The answer now carries a warning with the right names. Found by watching a small model use the tools. `place_order`, `track_order` and `cancel_order` have no field for warnings, so they still say nothing.
 - **Two of the three review notes.** "No thanks" now finds an order on its way even when a later one was cancelled. A reply the user stopped is no longer called lost after Back.
 - **Left as it is:** a second tab opened while Genie is still writing says too early that the reply was lost. It is rare, and a reload shows the reply.
 - Security headers, a status column in the README, and the MIT licence.
+
+**Independent review of `354782c`: PASS** on all five criteria, by a new Opus 5.6 agent that wrote none of it, on a running build. It noted that the warning's words, "so it changed nothing", could make an assistant add a dish twice. They now say that the rest of the call was applied.
 
 | Author's check                      | Result                                                                                                        |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
