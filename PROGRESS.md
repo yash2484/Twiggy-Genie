@@ -34,6 +34,8 @@ Changed since, on `chore/submission-ready`:
 | Black-box checks on the local build | 329 of 329                                                                                                    |
 | In a browser, with a stand-in model | No warning after Stop and Back. The warning still shows when a reply is lost. The microphone is still allowed |
 
+**Sixth full eval run, on the live site at `6e6c30d`, 26 Dec: 40 of 40, no rule broken.** All 23 requests the dataset can satisfy and all 17 it cannot. 4.7 tool calls and $0.0148 a request, 4.3 s for a reply (95th percentile 8.9 s). The author also read all 40 conversations and found no missing dish name, id or wrong amount. The changes above do not touch what these requests do. Both README screenshots of the chat are from real conversations on the live site.
+
 ## 25 Dec 2026: personal add-ons
 
 Yash chose three ideas out of seven and asked for them as one pull request. Three agents built one part each. The orchestrator set the design, joined the parts and checked them together.
