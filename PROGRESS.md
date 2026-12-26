@@ -15,6 +15,27 @@ Deadline: **27 Dec 2026, 11:59 PM IST**. Target a tested release on 26 Dec. The 
 
 The author's own checks are below. By the project's rules they are not a PASS.
 
+## 26 Dec 2026: ready to submit
+
+PR 11 is merged at `6e6c30d` and live. **Third independent review, of `3d7ce72`: PASS**, by an Opus 5.6 agent that wrote none of it, with three minor notes. CI passed on `main`. On the live site, as a guest and without sending Genie a message: the start screen, adding a dish, Back, a test login and a 390 px phone width all work.
+
+Changed since, on `chore/submission-ready`:
+
+- **MCP tools name arguments they do not have.** An assistant that sent `price_max` instead of `max_price` got dishes above its limit and no hint why. The answer now carries a warning with the right names. Found by watching a small model use the tools. `place_order`, `track_order` and `cancel_order` have no field for warnings, so they still say nothing.
+- **Two of the three review notes.** "No thanks" now finds an order on its way even when a later one was cancelled. A reply the user stopped is no longer called lost after Back.
+- **Left as it is:** a second tab opened while Genie is still writing says too early that the reply was lost. It is rare, and a reload shows the reply.
+- Security headers, a status column in the README, and the MIT licence.
+
+**Independent review of `354782c`: PASS** on all five criteria, by a new Opus 5.6 agent that wrote none of it, on a running build. It noted that the warning's words, "so it changed nothing", could make an assistant add a dish twice. They now say that the rest of the call was applied.
+
+| Author's check                      | Result                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Tests, lint, types, build           | 1,357 passed, the rest pass. The test for the cancelled order fails on the old code                           |
+| Black-box checks on the local build | 329 of 329                                                                                                    |
+| In a browser, with a stand-in model | No warning after Stop and Back. The warning still shows when a reply is lost. The microphone is still allowed |
+
+**Sixth full eval run, on the live site at `6e6c30d`, 26 Dec: 40 of 40, no rule broken.** All 23 requests the dataset can satisfy and all 17 it cannot. 4.7 tool calls and $0.0148 a request, 4.3 s for a reply (95th percentile 8.9 s). The author also read all 40 conversations and found no missing dish name, id or wrong amount. The changes above do not touch what these requests do. Both README screenshots of the chat are from real conversations on the live site.
+
 ## 25 Dec 2026: personal add-ons
 
 Yash chose three ideas out of seven and asked for them as one pull request. Three agents built one part each. The orchestrator set the design, joined the parts and checked them together.
@@ -87,7 +108,6 @@ Fixed after both reviews, and seen in a browser on the production build:
 
 Minor notes from that review, not fixed yet:
 
-- Genie's message box covers the lowest 12 px of a refusal on a laptop, and 4 px on a phone. The text and the buttons stay usable. `useCoveredHeight` should watch the border box.
 - When the cart loads more than about 2.5 s late on a phone, the ticket strip can appear over the buttons of a refusal. One old refusal can also stay on screen then.
 - A refusal can go when an earlier, slower add is confirmed after it.
 

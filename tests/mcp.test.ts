@@ -175,6 +175,25 @@ describe("tool arguments", () => {
     expect((await call("view_cart", {})).data.items).toMatchObject([{ dish_id: elsewhere }]);
   });
 
+  it("names the ones a tool does not have, so nobody trusts a limit that was not kept", async () => {
+    const { client, call } = await connect((await newUser(db)).token);
+    const search = async (args: Record<string, unknown>) => {
+      const result = await client.callTool({ name: "search_restaurants", arguments: args });
+      return result as { structuredContent: { warnings: string[] }; content: { text: string }[] };
+    };
+    const { structuredContent, content } = await search({ price_max: 100, vegetarian: true });
+    expect(structuredContent.warnings).toHaveLength(1);
+    expect(structuredContent.warnings[0]).toMatch(
+      /Ignored "price_max", "vegetarian": .*rest of the call was applied.*max_price/,
+    );
+    expect(content[0]?.text).toContain('Ignored "price_max", "vegetarian"');
+    expect((await search({ max_price: 100 })).structuredContent.warnings).toEqual([]);
+
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`${i}`.repeat(99), 1]));
+    expect((await search(many)).structuredContent.warnings.join().length).toBeLessThan(700);
+    expect((await call("view_cart", {})).data.warnings).toEqual([]);
+  });
+
   it("cannot select another user or change the profile", async () => {
     const [victim, attacker] = [await newUser(db), await newUser(db, { allergens: ["tree_nut"] })];
     await (await connect(victim.token)).call("add_to_cart", { dish_id: "D0001" });

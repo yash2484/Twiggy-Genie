@@ -62,7 +62,8 @@ export async function listOrders(ctx: CommerceContext): Promise<Order[]> {
 }
 
 /**
- * The user's latest order since they were shown this quote, if any. Not only an order of the quote
+ * The user's latest order since they were shown this quote, if any. One still on its way comes before
+ * a cancelled one, however old. Not only an order of the quote
  * itself: they may have changed the ticket first, and a large order carries the id of a second quote.
  */
 export async function orderSinceQuote(
@@ -73,7 +74,10 @@ export async function orderSinceQuote(
     .select({ at: quotes.createdAt })
     .from(quotes)
     .where(and(eq(quotes.id, quoteId), eq(quotes.userId, ctx.userId)));
-  const [row] = await ownOrders(ctx.db, ctx.userId, gte(orders.placedAt, asked)).limit(1);
+  const since = await ownOrders(ctx.db, ctx.userId, gte(orders.placedAt, asked)).limit(
+    LISTED_ORDERS,
+  );
+  const row = since.find(({ order }) => order.cancelledAt === null) ?? since[0];
   return row ? toOrder(row.order, row.restaurantName, ctx.now()) : null;
 }
 

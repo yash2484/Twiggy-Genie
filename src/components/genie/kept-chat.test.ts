@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GenieMessage } from "@/contract/chat";
-import { type Chat, chatToShow, replyOnScreen, worthKeeping } from "./kept-chat";
+import { type Chat, chatToShow, missesReply, replyOnScreen, worthKeeping } from "./kept-chat";
 
 const say = (id: string, role: GenieMessage["role"], unfinished?: boolean): GenieMessage => ({
   id,
@@ -66,5 +66,17 @@ describe("the reply a message answers", () => {
 
   it("is none in a new chat", () => {
     expect(replyOnScreen([next])).toBeNull();
+  });
+});
+
+describe("the warning that a reply never came", () => {
+  it("is for a chat that ends on the user's own message", () => {
+    expect(missesReply(chat("A", 1, question))).toBe(true);
+    expect(missesReply(chat("A", 1, question, answer))).toBe(false);
+    expect(missesReply(chat("A", 1))).toBe(false);
+  });
+
+  it("is not for a reply the user stopped", () => {
+    expect(missesReply({ ...chat("A", 1, question), stopped: true })).toBe(false);
   });
 });

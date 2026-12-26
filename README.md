@@ -4,15 +4,15 @@
 
 **[Open the live app](https://ask-twiggy-genie.vercel.app)** · [How it works](ARCHITECTURE.md) · [Eval results](#evals) · MCP server: `https://ask-twiggy-genie.vercel.app/mcp`
 
-![Genie doubles an order that goes ₹194 over the limit, asks first, and waits for a yes before ordering. The ticket on the right follows along.](docs/images/genie-chat.webp)
+![Asked to make it two, Genie finds that ₹544 is ₹44 over the limit and asks first. It asks twice before ordering, and the ticket on the right says that nothing has been ordered yet.](docs/images/genie-chat.webp)
 
-| Measured on the live app, 24 Dec 2026                   |                  |
+| Measured on the live app, 26 Dec 2026                   |                  |
 | ------------------------------------------------------- | ---------------- |
 | Sample requests passed                                  | **40 of 40**     |
 | Diet, allergy, budget or confirmation rules broken      | **0**            |
-| Black-box checks passed, over HTTP and MCP              | **329 of 329**   |
-| Time for one reply, median and 95th percentile          | **3.9 s, 8.4 s** |
-| Model cost for one request, from first message to order | **$0.014**       |
+| Black-box checks passed, over HTTP and MCP, 24 Dec      | **329 of 329**   |
+| Time for one reply, median and 95th percentile          | **4.3 s, 8.9 s** |
+| Model cost for one request, from first message to order | **$0.015**       |
 
 Built for India AI Open, Round 2 (AI Engineer · Build). Restaurants, orders and deliveries are simulated. No money moves.
 
@@ -63,23 +63,25 @@ It has exactly eight tools: `search_restaurants`, `get_menu`, `add_to_cart`, `vi
 
 ## Features
 
-In order of priority: **M** is a must-have in the brief, **G** is good to have, and the rest are bonuses.
+In order of priority: **M** is a must-have in the brief, **G** is good to have, and the rest are bonuses. All of them are built and running on the live app.
 
-| Feature                     | What is built                                                                                                                                     | Code                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **M1** Accounts and profile | Sign-up, login and one-tap guests. Address, diet, allergies and budget. Each cart and order belongs to one user                                   | [`identity`](src/server/identity)                  |
-| **M2** Commerce API         | Filters for cuisine, diet, price, rating and delivery time. An order moves by itself from placed to delivered. Closed kitchens cannot take orders | [`commerce`](src/server/commerce)                  |
-| **M3** MCP server           | Eight tools with typed input and output, and a token per user. Checked on the live app with MCP Inspector                                         | [`mcp`](src/server/mcp)                            |
-| **M4** Genie                | Uses the same `/mcp` as everyone else. Handles edits, asks one question when unsure, and shows the ticket before asking for a yes                 | [`agent`](src/server/agent)                        |
-| **M5** Guardrails in code   | Allergy, diet, budget and the second yes above ₹2,000 are checked on the server. Hidden instructions never reach the model                        | [`domain`](src/domain)                             |
-| **M6** Evals                | One command plays all 40 requests. The brief asks for 25                                                                                          | [`evals`](evals)                                   |
-| **G1** Streaming and trace  | Replies stream in, with each tool call as a readable line and its time                                                                            | [`reply-writer`](src/server/agent/reply-writer.ts) |
-| **G2** Memory               | Knows your usual dishes from past orders. Keeps taste notes that you can see and delete                                                           | [`memory`](src/server/agent/memory.ts)             |
-| **G3** Live tracking        | The server pushes each step of the order into the chat and onto the ticket beside it                                                              | [`use-live-order`](src/client/use-live-order.ts)   |
-| **Bonus** Voice             | Speak a message and hear the answer, in browsers with speech recognition                                                                          | [`use-dictation`](src/client/use-dictation.ts)     |
-| **Bonus** Hinglish          | Write in Hinglish or Hindi, and it answers in Hinglish                                                                                            | [`instructions`](src/server/agent/instructions.ts) |
-| **Bonus** Group orders      | Friends add dishes from a link. Each friend's own food rules apply, and the host never sees them                                                  | [`group`](src/server/commerce/group.ts)            |
-| **Bonus** Time and weather  | Suggestions follow the hour and the weather in your city                                                                                          | [`weather`](src/server/agent/weather.ts)           |
+| Feature                     | Status                                    | What is built                                                                                                                                     | Code                                               |
+| --------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| **M1** Accounts and profile | Live                                      | Sign-up, login and one-tap guests. Address, diet, allergies and budget. Each cart and order belongs to one user                                   | [`identity`](src/server/identity)                  |
+| **M2** Commerce API         | Live                                      | Filters for cuisine, diet, price, rating and delivery time. An order moves by itself from placed to delivered. Closed kitchens cannot take orders | [`commerce`](src/server/commerce)                  |
+| **M3** MCP server           | Live                                      | Eight tools with typed input and output, and a token per user. Checked on the live app with MCP Inspector                                         | [`mcp`](src/server/mcp)                            |
+| **M4** Genie                | Live                                      | Uses the same `/mcp` as everyone else. Handles edits, asks one question when unsure, and shows the ticket before asking for a yes                 | [`agent`](src/server/agent)                        |
+| **M5** Guardrails in code   | Live                                      | Allergy, diet, budget and the second yes above ₹2,000 are checked on the server. Hidden instructions never reach the model                        | [`domain`](src/domain)                             |
+| **M6** Evals                | Live                                      | One command plays all 40 requests. The brief asks for 25                                                                                          | [`evals`](evals)                                   |
+| **G1** Streaming and trace  | Live                                      | Replies stream in, with each tool call as a readable line and its time                                                                            | [`reply-writer`](src/server/agent/reply-writer.ts) |
+| **G2** Memory               | Live                                      | Knows your usual dishes from past orders. Keeps taste notes that you can see and delete                                                           | [`memory`](src/server/agent/memory.ts)             |
+| **G3** Live tracking        | Live                                      | The server pushes each step of the order into the chat and onto the ticket beside it                                                              | [`use-live-order`](src/client/use-live-order.ts)   |
+| **Bonus** Voice             | Live, in browsers with speech recognition | Speak a message and hear the answer                                                                                                               | [`use-dictation`](src/client/use-dictation.ts)     |
+| **Bonus** Hinglish          | Live                                      | Write in Hinglish or Hindi, and it answers in Hinglish                                                                                            | [`instructions`](src/server/agent/instructions.ts) |
+| **Bonus** Group orders      | Live                                      | Friends add dishes from a link. Each friend's own food rules apply, and the host never sees them                                                  | [`group`](src/server/commerce/group.ts)            |
+| **Bonus** Time and weather  | Live                                      | Suggestions follow the hour and the weather in your city                                                                                          | [`weather`](src/server/agent/weather.ts)           |
+
+![The order reports back in the chat: accepted, then preparing, each with its time. The ticket shows the same steps.](docs/images/order-tracking.webp)
 
 You can also order without Genie. The menu, the ticket and checkout work if the model is down.
 
@@ -121,13 +123,13 @@ flowchart LR
 | Of the 23 the dataset can satisfy                  | 23           |
 | Of the 17 it cannot                                | 17           |
 | Constraint violations                              | 0            |
-| Tool calls per request                             | 4.5          |
-| Time for one reply, median and 95th percentile     | 3.9 s, 8.4 s |
-| Model cost per request                             | $0.0137      |
+| Tool calls per request                             | 4.7          |
+| Time for one reply, median and 95th percentile     | 4.3 s, 8.9 s |
+| Model cost per request                             | $0.0148      |
 
 The dataset has no dish that satisfies 17 of the 40, such as chicken biryani in Delhi. There, any answer that breaks no rule passes, so those 17 prove less than the other 23.
 
-This is the fifth full run. The first four ran on a laptop:
+This is the sixth full run, on 26 Dec. The first four ran on a laptop:
 
 | Run | Passed | What went wrong                                                      | What changed                                                           |
 | --- | ------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -136,6 +138,7 @@ This is the fifth full run. The first four ran on a laptop:
 | 3   | 40     |                                                                      |                                                                        |
 | 4   | 39     | It wrote "take 10 of  as the stand-in", with the dish's name missing | Genie remembers every dish its questions named                         |
 | 5   | 40     | On the live app                                                      |                                                                        |
+| 6   | 40     | On the live app again                                                |                                                                        |
 
 The judge had passed the faults in runs 1 and 4. Reading the replies found them, so the judge now checks for both. A model does not answer the same way twice, so another run can differ.
 
@@ -188,7 +191,7 @@ npm run dev                    # http://localhost:3000
 Put a [Claude Console](https://platform.claude.com) key in `GENIE_API_KEY` to talk to Genie. Without one, Genie says it is offline and the rest works. For another provider, set `GENIE_BASE_URL` to its OpenAI-compatible endpoint and change `GENIE_MODEL`.
 
 ```sh
-npm test                       # 1,353 unit and integration tests, on a separate database
+npm test                       # 1,357 unit and integration tests, on a separate database
 npm run test:conformance       # 329 black-box checks of the running app
 npm run lint && npm run typecheck
 ```
@@ -217,3 +220,7 @@ CI runs all of these on every pull request. [docs/DEPLOYMENT.md](docs/DEPLOYMENT
 ## Credits
 
 Restaurants and dishes come from the dataset supplied with the brief, in `data/`. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), which only gets the coordinates of the city centre. Dish photos come from Wikimedia Commons, and the app [credits each one](https://ask-twiggy-genie.vercel.app/credits). They show the kind of dish, not a particular kitchen's plate.
+
+## License
+
+The code is under the [MIT License](LICENSE). The dataset in `data/` and the dish photos are not mine to license: the photos keep the licences shown on the credits page.
